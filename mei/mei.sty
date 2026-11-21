@@ -56,16 +56,16 @@
 
 
 \renewcommand{\maketitle}{%
-    \newgeometry{left=5mm,top=5mm,bottom=22mm,right=5mm}
+    \newgeometry{left=5mm,top=0mm,bottom=22mm,right=5mm}
     \thispagestyle{empty}
-    \noindent\includegraphics[width=\textwidth]{mei/logos/header}
+    \noindent\makebox[\textwidth][c]{\includegraphics[width=\paperwidth]{mei/logos/header}}
     \vfill
     \begin{flushright}
     \begin{minipage}{145mm}
     \begin{minipage}{110mm}
-        {\Large \bf \curso}\\[20mm]
+        {\Large\bfseries \curso\par}\vspace{20mm}
         {\large \textsc{\proposta}}\\[25mm]
-        {\LARGE \bf \@title}\\[10mm]
+        {\LARGE\bfseries \@title\par}\vspace{10mm}
         {\large \@author}\\[1mm]
         \vskip 45mm
         Work carried out under the guidance of:\\[2mm]

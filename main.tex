@@ -36,9 +36,9 @@ Implementations}
 \maketitle
 
 \begin{resumo}
-A crescente adoção do Model Context Protocol (MCP) tem permitido que sistemas baseados em modelos de linguagem interajam com ferramentas externas, bases de dados e serviços, expandindo significativamente as suas capacidades. Contudo, esta maior conectividade introduz novas superfícies de ataque e riscos de segurança, incluindo ataques de prompt injection, acesso não autorizado a dados, uso indevido de ferramentas e vulnerabilidades agente-para-agente (A2A).\footnote{O texto desta dissertação foi revisto com o apoio de uma ferramenta de inteligência artificial; o conteúdo e as conclusões são da responsabilidade do autor.}
+A crescente adoção do Model Context Protocol (MCP) tem permitido que sistemas baseados em modelos de linguagem interajam com ferramentas externas, bases de dados e serviços, expandindo significativamente as suas capacidades. Contudo, esta maior conectividade introduz novas superfícies de ataque e riscos de segurança, incluindo ataques de prompt injection, acesso não autorizado a dados e uso indevido de ferramentas.\footnote{O texto desta dissertação foi revisto com o apoio de uma ferramenta de inteligência artificial; o conteúdo e as conclusões são da responsabilidade do autor.}
 
-Esta dissertação apresenta o desenvolvimento de uma ferramenta de segurança para implementações MCP, com foco na identificação, mitigação e prevenção de vulnerabilidades específicas deste ecossistema. Seguindo uma abordagem de Design Science Research, foi concebido e validado um artefacto técnico aplicável a contextos reais.
+Esta dissertação apresenta o desenvolvimento de uma ferramenta de segurança para implementações MCP, com foco na identificação, mitigação e prevenção de vulnerabilidades específicas deste ecossistema. A ferramenta testa um servidor MCP de cada vez, através da interface cliente-servidor do protocolo e do seu código-fonte; fluxos entre múltiplos agentes (agente-para-agente) e pipelines de Retrieval-Augmented Generation (RAG) ficam fora do âmbito dos testes. Seguindo uma abordagem de Design Science Research, foi concebido e validado um artefacto técnico aplicável a contextos reais.
 
 O principal contributo consiste numa ferramenta que combina duas análises complementares sobre a mesma taxonomia de vulnerabilidades: uma análise dinâmica que se liga a um servidor MCP em execução, classifica as suas ferramentas com recurso a um modelo System One, que devolve decisões tipadas com probabilidades em vez de texto, e executa ataques adversariais controlados, gerados e avaliados por um Large Language Model, e uma análise estática que inspeciona o código-fonte Python de um servidor sem o executar. O objetivo é estabelecer boas práticas de segurança que reduzam o risco associado à adoção do MCP em ambientes empresariais e infraestruturas críticas.
 
@@ -49,9 +49,9 @@ O principal contributo consiste numa ferramenta que combina duas análises compl
 \end{resumo}
 
 \begin{abstract}
-The increasing adoption of the Model Context Protocol (MCP) has enabled language model--based systems to interact with external tools, databases, and services, significantly expanding their capabilities. However, this increased connectivity introduces new attack surfaces and security risks, including prompt injection attacks, unauthorized data access, tool misuse, and agent-to-agent (A2A) vulnerabilities.\footnote{The text of this dissertation was revised with the assistance of an AI tool; its content and conclusions are the author's own.}
+The increasing adoption of the Model Context Protocol (MCP) has enabled language model--based systems to interact with external tools, databases, and services, significantly expanding their capabilities. However, this increased connectivity introduces new attack surfaces and security risks, including prompt injection attacks, unauthorized data access, and tool misuse.\footnote{The text of this dissertation was revised with the assistance of an AI tool; its content and conclusions are the author's own.}
 
-This dissertation presents the development of a security tool for MCP implementations, focusing on the identification, mitigation, and prevention of vulnerabilities specific to this ecosystem. Following a Design Science Research approach, a technical artifact was designed and validated for real-world application.
+This dissertation presents the development of a security tool for MCP implementations, focusing on the identification, mitigation, and prevention of vulnerabilities specific to this ecosystem. The tool tests one MCP server at a time, through the protocol's client-to-server interface and its source code; multi-agent (agent-to-agent) flows and Retrieval-Augmented Generation (RAG) pipelines are outside its testing scope. Following a Design Science Research approach, a technical artifact was designed and validated for real-world application.
 
 The main contribution is a tool that combines two complementary analyses over a single vulnerability taxonomy: a dynamic analysis that connects to a running MCP server, classifies its exposed tools with a System One model, which returns typed probabilistic decisions instead of text, and executes controlled adversarial attacks synthesized and judged by a Large Language Model, and a static analysis that inspects a server's Python source code without executing it. The goal is to establish security best practices that reduce the risks associated with MCP adoption in enterprise and critical infrastructure environments.
 
@@ -72,7 +72,7 @@ The main contribution is a tool that combines two complementary analyses over a 
 \listoffigures
 
 % comentar se nao tiver tabelas
-%\listoftables
+\listoftables
 
 % comentar se nao se quiser lista de listagens
 %\lstlistoflistings
@@ -85,7 +85,6 @@ The main contribution is a tool that combines two complementary analyses over a 
 \input{glossario}
 \printglossary
 
-\pagenumbering{arabic}
 
 \mainmatter
 

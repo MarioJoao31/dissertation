@@ -27,11 +27,13 @@ To answer it, this work develops a security tool for \gls{mcp} servers and \gls{
     \item analyzing \gls{mcp} implementations for structural and semantic security flaws;
     \item performing \gls{static_analysis} on the source code of \gls{mcp} servers written in Python;
     \item conducting dynamic adversarial testing using crafted prompts and malicious inputs;
-    \item testing tool permission boundaries and access control under a low-privilege session;
+    \item testing tool permission boundaries and access control by invoking privileged tools under the session the operator supplies, which is expected to be a low-privilege or unauthenticated one;
     \item producing remediation recommendations aligned with established cybersecurity principles and emerging \gls{ai} threat patterns, together with a \gls{cvss} v3.1 severity score and \gls{cia} impact for every finding.
 \end{itemize}
 
-The two analyses differ in scope. The dynamic analysis works with any \gls{mcp} server, whatever its implementation language, because it only uses the protocol. The static analysis currently supports servers written in Python only, since it relies on Python's syntax tree and on Bandit, a Python-specific analyser; servers written in other languages, such as TypeScript, are left for future work.
+The access-control tests do not orchestrate several roles or compare an administrator session with a low-privilege one. The tool connects with a single credential or \gls{oauth} session supplied by the operator, calls the tools that perform privileged actions with adversarial arguments, and reports a finding when the server carries out the action instead of refusing it. The operator is therefore expected to start the scan with a low-privilege or unauthenticated credential; this matches the PR:L and PR:N assumptions of the severity scores (Section~\ref{sec:scoring}).
+
+The two analyses differ in scope. The dynamic analysis works with any \gls{mcp} server, whatever its implementation language, because it only uses the protocol. The static analysis currently supports servers written in Python only, since it relies on Python's syntax tree and on Bandit, a Python-specific analyser; servers written in other languages, such as TypeScript, are left for future work. Both analyses target a single \gls{mcp} server at a time, through its client-to-server interface and its source code. Multi-agent flows, in which agents exchange messages or delegate tasks to one another (\gls{a2a}), and \gls{rag} pipelines are outside the testing scope; Chapter~\ref{chap:background} discusses them only to describe the wider threat landscape.
 
 The expected contribution is twofold. First, a working artifact that unifies dynamic testing and static analysis of \gls{mcp} servers under a single vulnerability taxonomy and a single remediation catalog. Second, a set of design decisions and observations, including the handling of untrusted tool descriptions during automated triage, that inform secure development practice for this ecosystem.
 
