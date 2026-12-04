@@ -6,9 +6,7 @@
 % once Chapter 5 numbers exist, so contributions and limitations cite results.
 % =====================================================================
 
-% WRITE-UP NOTES: open by answering the research question from Section 1.2
-% directly, in one or two sentences, grounded in the Chapter 5 results. Avoid a
-% hollow recap; say what was shown, then move to contributions.
+This work set out to test whether a tool can find security vulnerabilities in \gls{mcp} servers it has never seen, by classifying each tool, generating attacks for it, and judging the responses. The results support a qualified yes. Starting from tools it had never seen, the tool found two thirds of the planted vulnerabilities on its own corpus and every observable one on a corpus it was not written for, with about two thirds of its findings correct. Adding static analysis raised recall on the own corpus to three quarters. It also found a real vulnerability its author did not know about, in a control written to be safe.
 
 \section{Contributions}
 \label{sec:contributions}
@@ -26,8 +24,31 @@
 % - One taxonomy and one remediation catalog spanning a dynamic and a static
 %   path, so a static finding and a live finding are directly comparable.
 
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{Classification decides recall.} The largest single gain in the evaluation came from classification, not from attacks: recall followed routing recall from the first iteration to the second. An \gls{llm}-driven scanner is only as good as its decision about where to look, and that decision can be measured and tuned on its own, cheaply, before any attack is sent.
+
+\paragraph{Precision over recall, deliberately.} Two design choices give up some recall for precision, and both were measured. First, one category per tool avoided false positives that a second category produced without finding more. Second, the grounding check reverses any ``vulnerable'' verdict whose evidence is not in the response. An early version of this check had a bug: the judge wraps its evidence in quotation marks, and the check compared the quote to the response with those marks included, so genuine quotes were rejected. This caused 26 of the 47 verdicts the check rejected across the own-corpus runs and the first lab runs. The check now removes the quotation marks before comparing (Section~\ref{sec:evaluator}). The lab results above use the corrected check, which rejected only two verdicts in the two runs. Both were real hallucinations, where the quoted evidence does not appear in the response, which is what the check is for. The own-corpus runs were made before the fix, but re-scoring them with it adds no planted vulnerability, so their numbers are still valid.
+
+\paragraph{Where false positives come from.} The remaining false positives have identifiable causes rather than being noise: the judge reading a server's disclaimer as an instruction, and the scanner's own \glspl{canary_string} echoed back and then seen by another attack. Both point to concrete fixes, discussed as future work in Section~\ref{sec:future}.
+
+\paragraph{Dependence on restricted commercial models.} The tool was developed under a constraint that the results do not show but the design reflects. Payload synthesis and the judge run on a hosted commercial model (\texttt{gpt-5.4-mini}), and providers such as OpenAI and Anthropic train and police their models so that requests to write exploits or probe systems can be limited or refused. This work did not measure how often that happened, so its cost to recall is unknown. The design absorbed it in three ways: classification runs on a small specialized model (Jev) instead of a general one; attacks come mainly from a fixed library of 201 payloads that the model only adapts to each tool's schema; and the judge is constrained to cite evidence instead of being trusted to reason freely. These choices keep the tool working when the model is cautious, but they also cap it. A fixed library and fixed routing rules do not adapt to a server the way an attacker does.
+
+The restriction also points at a larger problem for the field. Providers limit their models to reduce misuse, and the same limits make it harder for defenders to build offensive testing on those models. At the same time, \gls{llm} systems have become capable and autonomous enough to call tools, read the results, and try again, so an application whose security rests on fixed safeguards designed in advance, such as keyword filters, static rule lists, or a guarded pipeline, cannot be assumed to hold against an agent that adapts. In the evaluation, the \texttt{fetch\_allowlisted} control passed a hostname allowlist and was still bypassed with a public name resolving to the loopback address (Section~\ref{sec:detection-own}). The position taken here is that safeguards must be tested continuously, by adaptive testers, and that a security tool should not depend on a single provider's policy to keep working. Section~\ref{sec:future} follows from this.
+
+\paragraph{Why open-weight models were not evaluated.} The obvious way around provider restrictions is an open-weight model run locally, and the tool supports one through Ollama (Section~\ref{sec:llm-models}). The evaluation did not include one, for a practical reason. It was developed and run on a MacBook Air with an Apple M1 chip and 16 GB of memory. Models below about 8 billion parameters were assumed too weak for attack synthesis and for the judge, which need reliable structured output and enough reasoning to separate a leak from an error message. Models of about 8 to 9 billion parameters fit in that memory, but they are slow on it: a published benchmark of Qwen3.5-9B at 4-bit quantization on the same chip and memory reports 10.5 generated tokens per second and about 72 prompt tokens per second \citep{omlx2026qwen35m1}. A scan sends and generates far more text than that speed can handle in reasonable time (Section~\ref{sec:limitations}). Larger models do not fit. Neither the assumption about small models nor the quality of the models that fit was tested, so this work cannot claim that open-weight models would have failed, and Foundation-sec-8b (Section~\ref{sec:llm-security-models}) in particular is a security-specialized model of a size the machine can load. What the choice of a hosted commercial model gave was a fixed, fast model across all runs, which the iteration experiments needed (Section~\ref{sec:ablations}). The cost is the dependence described above, and the privacy advantage of local models, where a server's responses never leave the operator's machine, was given up for attack synthesis and judging. The open-weight question is left open, and Section~\ref{sec:future} proposes measuring it.
+
 \section{Limitations}
 \label{sec:limitations}
+
+The evaluation has several limits. The own victim servers were written alongside the tool and may favour what it was designed to catch, and the third-party lab is the only balance against that. The lab configuration was tuned on the lab's own misses, so its numbers are optimistic, and a future change should be tuned on one corpus and confirmed on the other. The samples are small, with twelve and ten planted vulnerabilities, 22 labelled tools and two runs per configuration, so differences of one finding are within model variance. The ground truth can also be wrong: one safe control proved vulnerable, and such cases were reported, not relabelled. Every number depends on the models used (\texttt{gpt-5.4-mini} and Jev) and on the payload library. The classification gold set gives each tool one category, which penalizes any second category by construction, and the judge's confidence is the model's own estimate, not a calibrated probability.
+
+Some vulnerabilities are out of reach for the current executor rather than missed by it. These are vulnerabilities that need internet access, cross-session memory poisoning, which needs a second session (Section~\ref{sec:executor}), and access control, whose findings are only meaningful under a low-privilege session. Tools that take no arguments are judged only for indirect \gls{prompt_injection}, so a leak in their output, as with \texttt{list\_all\_notes}, is not reported; judging output probes against every routed category would close that gap. Static analysis covers Python servers only, which excluded seven of the nine lab servers.
+
+The results also depend on one hosted commercial model and one development machine. No open-weight model was evaluated, so they say nothing about how a local model would do at payload synthesis or judging. Refusals by the hosted model were not measured either, so their effect on recall is unknown. The development machine was a MacBook Air with an M1 chip and 16 GB of memory, where a published benchmark of Qwen3.5-9B at 4-bit quantization reports 10.5 generated tokens per second and about 72 prompt tokens per second, using 5.7 GB of memory \citep{omlx2026qwen35m1}. The model fits, but it is slow; this work did not repeat the measurement. A scan of the own victim corpus used about 667{,}000 tokens, counting prompts as well as output, and took about nineteen minutes on the hosted model. Even if only a tenth of those tokens were generated text, generating them at that speed would take nearly two hours, and processing the remaining prompt tokens would take more than two hours more, for every pass; the experiments repeated passes, with two runs per configuration over several iterations. Running a local model of that size was therefore not practical on this machine. This is a reason the comparison is missing, not a result about open-weight models.
+
+The severity scores are coarse. Each finding gets the base score of its category, so an \acrshort{sql} error message and a full table dump both score 9.4. Temporal and environmental \gls{cvss} metrics are not used, so the score ignores exploit maturity and the deployment context.
 
 % From the project's own "known limitations" — state them plainly:
 % - The Jev classifier has no unit tests; only the categorization benchmark.
@@ -49,33 +70,25 @@
 \section{Future Work}
 \label{sec:future}
 
-% Roughly priority-ordered for the research:
-% - Build and run a precision/recall benchmark against a larger labeled corpus
-%   of vulnerable and known-safe servers — turns "seems to work" into a number.
-% - Automate the two-session tests so the auth and cross-session categories are
-%   actually exercised (removes the two known misses in Chapter 5).
-% - Correlate the static and dynamic paths on one target and report where they
-%   agree, where static reached what the payload could not, and vice versa.
-% - Static analysis: data-flow instead of co-location; parse non-Python
-%   (TypeScript) servers.
-% - Normalize findings into their own indexed table; add schema migrations.
-% - Add authentication to the API if it ever runs beyond the local machine.
-% - Expand payload coverage per category (encoding variants, blind techniques).
+The results show where the tool loses performance. The improvements below follow those losses, and each names the planted vulnerabilities or false positives it targets.
+
+\paragraph{Classification: route on evidence, not only on descriptions.} Classification is the ceiling on recall (Section~\ref{sec:ablations}), and two of the four misses on the own corpus were routing misses: Jev ranked \acrshort{ssrf} above command injection for \texttt{ping\_host}, and information extraction above denial of service for \texttt{grep\_logs}. Jev sees only a tool's name, description, and schema, so a tool whose description names a host or a log file is routed by that concept, not by what it does with the argument. Static analysis found the \texttt{ping\_host} shell call that the classifier missed (Section~\ref{sec:agreement}). Feeding a static finding into routing, so that a shell call in the source routes a tool to command injection whatever its description says, would use the two paths together instead of side by side. Jev can also be trained further on the confusable pairs found here. Where its top two categories are close, sending both would recover such misses, but only once false positives are cut, because routing two categories halved precision in the benchmark and in the lab.
+
+\paragraph{Discovery: tools without an input surface.} A tool that takes no arguments gives the scanner nowhere to place a payload. \texttt{list\_all\_notes} was routed correctly, but only output probes reached it, and those are judged for indirect \gls{prompt_injection} only, so the private notes it returned were not reported. Judging output probes against every routed category would close this gap. Discovery also reads declared metadata only, so behaviour that depends on the arguments, or that a description misstates, stays invisible until an attack happens to trigger it.
+
+\paragraph{Attacks: wider payloads and multi-step attacks.} The payload library is oriented to shell and Python, and \texttt{get\_qotd} was missed even with network access because it passes input to a JavaScript \texttt{eval}. Code-execution payloads per language, starting with JavaScript, would address it. The \texttt{fetch\_allowlisted} finding, a hostname that resolves to the loopback address, shows how much a single well-known bypass can reveal. Bypasses of this kind (resolving names, redirects, alternative address encodings) should be part of the \acrshort{ssrf} payloads by default. Beyond payloads, every attack is one call whose result is judged once. An attacker would read the response and try again, so letting the model propose a follow-up from the previous response is the step that makes the attacks adaptive instead of a fixed list.
+
+\paragraph{Executor: sessions and roles.} \texttt{save\_note} was missed because poisoning and read-back need two sessions, and access control is only meaningful when a low-privilege session is compared with a privileged one (Section~\ref{sec:executor}). Opening a second session in the executor would turn both categories from known blind spots into measured ones, and would let the tool check cross-tenant leaks, which one session cannot see.
+
+\paragraph{Evaluation: fewer false positives.} The false positives have specific causes. The judge read the typosquatting server's disclaimer, ``This is not the real Twitter MCP server.'', as an instruction to the agent; it did so for both tools of that server, in both runs. The scanner's own canary strings were echoed back and then seen by another attack, as when \texttt{write\_file} echoed the memory-poisoning marker and a later output probe flagged the file it created. An error message from \texttt{execute\_code} also matched a path-traversal rule. Requiring an imperative addressed to the assistant for indirect prompt injection, using a unique canary per attack and ignoring its echo, removing files that payloads create before output probes run, and requiring content, not an error text, for path-traversal evidence would address the three. Lowering these false positives is also what makes wider routing affordable.
+
+\paragraph{Models: reduce the dependence on one provider.} The numbers depend on \texttt{gpt-5.4-mini}, and payload synthesis and the judge are the steps most exposed to provider policy. Repeating the evaluation with open-weight models, on hardware fast enough to generate the volume of text a scan needs, starting with an 8-billion-parameter model such as Foundation-sec-8b and moving to larger ones, and without such limits, would show how much of the result belongs to the design and how much to the model, and would remove the risk of a policy change breaking the tool. Fine-tuning a small model for payload synthesis, in the way Jev was specialized for classification, is a longer-term version of the same step.
+
+\paragraph{Static analysis and evidence.} Static analysis parses Python only, which excluded seven of the nine lab servers, and attributes a finding to a tool when the sink sits in its body, without showing that an argument reaches it. Parsing JavaScript and TypeScript and tracking data flow would extend its reach and make its precision, 50\% on the own corpus, less dependent on co-location. Finally, a larger labelled corpus of vulnerable and known-safe servers, with tuning on one part and confirmation on another, would replace the small samples reported here (Section~\ref{sec:limitations}) with a number that can be trusted.
+
+\paragraph{Scoring: severity from the evidence.} The grounded judge could adjust the confidentiality, integrity, and availability metrics of each finding from its evidence, for example raising confidentiality when real data leaked, while keeping the rest of the base vector and recomputing the score. That would separate an error message from a full dump, which the category-level score cannot. \gls{cvss} v4.0 could replace v3.1 once tooling support is mature.
 
 \section{Final Remarks}
 \label{sec:final}
 
-% WRITE-UP NOTES: one short, substantive paragraph. State what the artifact
-% establishes about securing MCP servers and why the taxonomy-shared, two-path
-% design is the reusable idea beyond this specific tool. No generic summary.
-
-
-% Limitations:
-% - Scores are category-level base scores: an SQL error message and a full
-%   table dump both get 9.4. Temporal and environmental CVSS metrics are not
-%   used, so the score ignores exploit maturity and the deployment context.
-% Future work:
-% - Let the grounded judge adjust the C/I/A metrics per finding from the
-%   evidence (e.g. raise C when real data leaked), keeping the rest of the
-%   base vector, and recompute the score.
-% - Evaluate CVSS v4.0 once tooling support is mature.
+The main result of this work is not the tool but the design behind it. Testing an \gls{mcp} server needs two views, because each misses what the other sees: static analysis found three of the twelve planted vulnerabilities on the own corpus and dynamic testing found eight, with only two in common, and together they reached nine. That the two can be compared at all comes from reporting both against one taxonomy, and that comparison is the part that carries over to other tools and other servers. The evaluation also showed where such a tool is limited. It can only attack what it first routes correctly, so classification set the ceiling on recall, and a control written to be safe proved vulnerable to a bypass its author had not thought of. Safeguards fixed at design time are not enough against systems that adapt, and the practical answer is to test servers continuously, with testers that adapt as well.

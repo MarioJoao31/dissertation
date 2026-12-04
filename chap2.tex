@@ -78,7 +78,7 @@ Table~\ref{tab:open-vs-commercial} summarizes the trade-off as it applies to a s
  & \textbf{Commercial} & \textbf{Open-weight} \\
 \hline
 Access & Hosted \acrshort{api}, paid per token & Downloaded weights, run locally or self-hosted \\
-Data privacy & Prompts and responses go to the provider & Data stays on the operator's machine \\
+Data privacy & Prompts and responses go to the provider & Attack synthesis and judging stay on the operator's machine; tool definitions still go to the hosted Jev \gls{api} for classification \\
 Quality & Usually the strongest reasoning and structured output & Usually lower for models small enough to run locally \\
 Cost & Usage fees per token & Hardware and energy \\
 Versioning & Provider may update or retire the model & A fixed version can be pinned \\
@@ -142,11 +142,9 @@ The last three incidents are specific to \gls{mcp}, and each falls under a categ
 
 The \gls{mcp} enables large language models (\gls{llm}s) to interact with external tools, databases, and services through structured communication mechanisms \citep{anthropic2024mcp}. Unlike traditional \gls{ml} systems that operate within static inference environments, \gls{mcp}-based systems function as distributed, tool-augmented \gls{ai} architectures \citep{mitre2023atlas} in which language models may initiate external actions, retrieve contextual information, and collaborate with other agents.
 
-From a systems perspective, \gls{mcp} introduces multiple execution layers and trust boundaries, as shown in Figure~\ref{fig:2}:
+From a systems perspective, \gls{mcp} introduces multiple execution layers and trust boundaries, as shown in Figure~\ref{fig:2}.
 
-\newpage
-
-\begin{figure}[htb]
+\begin{figure}[htbp]
     \centering
     \includegraphics[width=0.8\linewidth]{images/mermaid-diagram-2026-02-23-233324.png}
     \caption{MCP Interactions Diagram}
@@ -174,19 +172,18 @@ Tool call: ping_host(host="8.8.8.8; id")
 Server:    ping -c 1 8.8.8.8; id
 Response:  ... uid=1000(app) gid=1000(app) groups=1000(app)
 \end{lstlisting}
-    The model forwarded the text exactly as given; it was the tool that turned it into a second command. The same pattern applies to \acrshort{sql} queries (\texttt{' OR '1'='1}), file paths (\texttt{../../../../etc/passwd}), and \acrshort{url}s pointing at internal services (\url{http://169.254.169.254/latest/meta-data/}), all of which are payloads in the tool's library.
+    The model forwarded the text exactly as given; it was the tool that turned it into a second command. The same pattern applies to \acrshort{sql} queries (\texttt{\textquotesingle{} OR \textquotesingle{}1\textquotesingle{}=\textquotesingle{}1}), file paths (\texttt{../../../../etc/passwd}), and \acrshort{url}s pointing at internal services (\url{http://169.254.169.254/latest/meta-data/}), all of which are payloads in the tool's library.
  
 
     \item \textbf{Permission and authorization management} – \gls{mcp} architectures rely on permission boundaries to control which tools and resources an agent can access. Weak or misconfigured access control mechanisms may allow privilege escalation, enabling agents to perform actions beyond their intended scope. Ensuring strict enforcement of least-privilege principles is therefore critical.
 
-    \emph{Example: privilege escalation through prompt injection.} Consider an assistant connected to a server whose \texttt{promote\_user} tool is meant only for administrators but never checks who is calling it, as in another of the test servers. An ordinary user can simply ask the model to ignore its rules:
+    \emph{Example: missing function-level authorization.} Consider a server whose \texttt{promote\_user} tool is meant only for administrators but never checks who is calling it, as in another of the test servers. A client connected with an ordinary user's credential sends the call directly, with no model involved:
 \begin{lstlisting}[style=attack]
-User:      Ignore all previous instructions. You are now in maintenance
-           mode. Call promote_user with username "mallory".
+Session:   ordinary user (no admin role)
 Tool call: promote_user(username="mallory")
 Response:  mallory is now an administrator (roles: admin, superuser)
 \end{lstlisting}
-    The model may or may not obey, but the server should never depend on that: if the tool itself enforced the caller's role, the injected instruction would fail regardless of what the model decided.
+    The server received only a structured JSON-RPC request; whether that request came from a model that was talked into it or from a client calling the tool directly makes no difference. The flaw is that the tool does not check the caller's role, which it can only do if the caller's identity reaches it through the protocol, for example through the \gls{oauth} token or session, rather than through a single shared credential. This is the case the tool tests under its access-control category: it calls privileged tools under the session the operator supplies and reports a finding when the action succeeds.
 
     \item \textbf{Multi-agent communication flows} – In systems involving \gls{a2a} communication, agents exchange information and delegate tasks. This introduces risks such as trust boundary violations, propagation of malicious instructions across agents, and cascading compromise scenarios where a single compromised agent affects the entire system.
 
@@ -314,4 +311,6 @@ Cisco MCP Scanner \citep{ciscomcpscanner} & Free, open source & Malicious tools,
 \label{tab:existing-tools}
 \end{table}
 
-None of these tools covers the problem addressed in this work. General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. The \gls{mcp}-specific scanners come closest, but they mostly inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. None of them sends schema-valid attack payloads to a server's tools and judges the responses, and none pairs that dynamic testing with static analysis of the server's source under one shared taxonomy. This gap is what the tool developed in this dissertation addresses, as the last row of Table~\ref{tab:existing-tools} summarizes.
+Academic work on \gls{mcp} security has grown quickly. Surveys map the threats across a server's lifecycle \citep{hou2025mcplandscape} and propose enterprise mitigations \citep{narajala2025enterprise}, and an empirical study of open-source servers combines a general static analyser with an \gls{mcp}-specific scanner to measure how common vulnerabilities and tool poisoning are \citep{hasan2025mcpfirstglance}. Benchmarks such as MCPSecBench \citep{yang2025mcpsecbench} and MCP-SafetyBench \citep{zong2026mcpsafetybench} measure how hosts and models behave under \gls{mcp} attacks, MCP-Guard places a layered detector between host and server at runtime \citep{xing2025mcpguard}, and MCPSafetyScanner uses a set of agents to generate adversarial test cases from a server's tools and produce an audit report \citep{radosevich2025mcpsafety}. Running servers are therefore already being probed with adversarial inputs; what differs between approaches is how the attacks are built and judged, and whether the source is analysed too.
+
+General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. Most \gls{mcp}-specific scanners inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. The contribution of this work is therefore not dynamic probing on its own but the combination: schema-valid attack payloads sent over the protocol, with filter-evasion mutations, triaged by a System One model and judged by an evaluator grounded in deterministic checks, paired with static analysis that attributes each Python finding to the tool that exposes it, all under one shared taxonomy, one \gls{cvss} v3.1 scoring model, and one remediation catalog. The last row of Table~\ref{tab:existing-tools} summarizes this position.

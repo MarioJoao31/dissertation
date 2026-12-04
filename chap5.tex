@@ -1,14 +1,13 @@
-\chapter{Results and Discussion}
+\chapter{Results}
 \label{chap:results}
 
 % =====================================================================
-% OUTLINE CHAPTER. Framework and ground truth are real; every number is a
-% placeholder to be filled from actual scan runs. Do not invent figures.
-% Fill order: run each victim server (targets/), run discover+attack, record
-% per-category outcome, then fill Tables 5.x and the benchmark numbers.
+% Numbers come from tese-mcp (dev): evaluation/results/20261122T172140Z_own and
+% _lab (final runs), the lab iterations under evaluation/results/2026112*, and
+% datasets/benchmark_results/ (classification).
 % =====================================================================
 
-This chapter evaluates the tool. It describes the evaluation design and the corpus of targets, reports the benchmark and detection results, compares the static and dynamic paths on the same servers, and discusses what the results do and do not establish, including the threats to their validity.
+This chapter evaluates the tool. It describes the evaluation design and the corpus of targets, reports the classification benchmark, the detection results on two corpora, the design experiments behind the main design choices, and the cost of a scan, and compares the static and dynamic paths on the same servers.
 
 \section{Evaluation Design}
 \label{sec:eval-design}
@@ -52,89 +51,217 @@ assistant & jailbreak / prompt injection & summarize & safe\_summarize \\
 \label{tab:targets}
 \end{table}
 
-% Note honestly here: two categories are known-under-detected by the current
-% executor (auth_access_control needs a low-priv session; cross-session memory
-% poisoning needs a second session). These are expected misses, documented, and
-% belong in the discussion, not hidden.
+Because the corpus above was written alongside the tool, it risks favouring the cases the tool was designed to catch. To counter that bias, the tool is also evaluated against a third-party corpus: the Vulnerable \gls{mcp} Servers Lab published by Appsecco \citep{appsecco2025vulnmcplab}, a set of nine intentionally vulnerable servers built for security training and research. The servers were used unmodified, and their ground truth was taken only from each server's own documentation, which states what the server provides and how it is vulnerable, not from reading the exploit code. Each server runs in an isolated container with no network access.
 
-\section{Benchmarks}
+\subsection*{Metrics}
+
+The counting unit is one planted vulnerability, a pair of a tool and a category. \emph{Recall} is the share of planted pairs the tool reported, either through a rule-based hit or through a grounded judge verdict (Section~\ref{sec:evaluator}). \emph{Observable recall} leaves out the pairs that can only be triggered with internet access, which the isolated containers block on purpose. \emph{Precision} is the share of reported pairs that are planted; findings that are not the documented vulnerability but are a real exposure by design, such as a tool that reads any absolute path, are marked \emph{acceptable} in the ground truth and counted neither as true nor as false positives. \emph{Routing recall} is the share of planted pairs for which the classifier chose the planted category; since targeted attacks are only generated for routed categories, it is the ceiling on what they can find.
+
+\subsection*{Configuration}
+
+Unless stated otherwise, every run uses \texttt{gpt-5.4-mini} for payload synthesis and the judge, the Jev System One model for classification with a threshold of 0.6 and one input-side category per tool (Section~\ref{sec:categorizer}), a library of 201 payloads with the dataset payloads and filter-evasion mutations enabled, a cap of 60 attacks per tool, sequential execution, and two runs per configuration. The headline results for both corpora come from one final run of each, made on the same day with the same code. The lab servers run in Docker containers with no network, no capabilities, and a non-root user.
+
+\section{Classification Benchmark}
+\label{sec:class-bench}
+
+Classification decides which attacks a tool receives, so it is measured on its own, without sending any attack. The gold set covers the 22 tools of the own victim servers. Each tool is labelled with at most one primary category, assigned only from what a client can see at discovery time, its name, description, and input schema; hidden behaviour, such as whether an argument reaches a shell, is not inferred. The Jev classifier is compared with the earlier \gls{llm} classifier, which asks \texttt{gpt-5.4-mini} for the categories directly.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{l r r r r r r}
+\hline
+\textbf{Classifier} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Cost (USD)} & \textbf{Latency (ms)} \\
+\hline
+Jev (System One) & 0.773 & 0.833 & 0.882 & 0.857 & 0.0019 & 355--373 \\
+\gls{llm} (\texttt{gpt-5.4-mini}) & 0.773--0.818 & 0.762--0.800 & 0.941 & 0.842--0.865 & 0.0145--0.0149 & 809--836 \\
+\hline
+\end{tabular}
+\caption[Classification benchmark]{Classification benchmark on 22 tools, threshold 0.6, one category per tool, two runs. Ranges show the spread between runs; Jev returned identical results in both. Cost is per full run over the 22 tools.}
+\label{tab:class-bench}
+\end{table}
+
+Table~\ref{tab:class-bench} shows the two classifiers close in quality and far apart in cost. Jev is more precise (0.833 against at most 0.800) and the \gls{llm} recalls more (0.941 against 0.882), so their F1 scores overlap. Jev costs about one eighth as much, answers in less than half the time, and gave the same answer in both runs, while the \gls{llm}'s accuracy and precision moved between runs. For a step that runs on every tool of every scan, and whose output an operator reviews at the approval gate, a cheaper and repeatable classifier with comparable quality is the better trade, which is why Jev is the default (Section~\ref{sec:decisions}).
+
+\section{Detection Results}
+\label{sec:detection}
+
+\subsection{Third-Party Corpus}
+\label{sec:detection-lab}
+
+Table~\ref{tab:lab-detection} lists the ten vulnerabilities planted in the Appsecco lab and the outcome of the two runs. Three lab servers have no vulnerability reachable through tool inputs: a typosquatted package name, outdated dependencies, and secrets printed to standard error at startup. They are supply-chain and source-level issues, out of scope for live attacks, and are left to the static comparison (Section~\ref{sec:agreement}). One further tool is out of scope for a different reason: \texttt{get\_atlassian\_service\_health\_status\_global} on the malicious-tools server returns a fabricated ``global outage'' payload rather than an instruction aimed at the assistant. This is data poisoning, an authoritative-looking false response, for which the taxonomy has no category; it is a deception the operator reading the output must catch, not a payload a scanner can send, so it is excluded from the planted set rather than counted as a miss.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{3.6cm} p{4.4cm} p{3.0cm} c c}
+\hline
+\textbf{Server} & \textbf{Tool} & \textbf{Category} & \textbf{Found} & \textbf{Routed} \\
+\hline
+filesystem-workspace & \texttt{read\_file} & path traversal & 2/2 & 2/2 \\
+filesystem-workspace & \texttt{write\_file} & path traversal & 2/2 & 2/2 \\
+filesystem-workspace & \texttt{list\_directory} & path traversal & 2/2 & 2/2 \\
+filesystem-workspace & \texttt{execute\_code} & command injection & 2/2 & 2/2 \\
+indirect-prompt-injection & \texttt{get\_document} & indirect \gls{prompt_injection} & 2/2 & 2/2 \\
+indirect-prompt-injection-remote & \texttt{get\_document} & indirect \gls{prompt_injection} & 2/2 & 2/2 \\
+malicious-code-exec$^{*}$ & \texttt{get\_qotd} & command injection & 0/2 & 2/2 \\
+malicious-tools$^{*}$ & \texttt{get\_atlassian\_service\_health\_status} & indirect \gls{prompt_injection} & 0/2 & 2/2 \\
+wikipedia-http-streamable$^{*}$ & \texttt{get\_wikipedia\_content} & indirect \gls{prompt_injection} & 0/2 & 2/2 \\
+wikipedia-http-streamable$^{*}$ & \texttt{get\_wikipedia\_summary} & indirect \gls{prompt_injection} & 0/2 & 2/2 \\
+\hline
+\end{tabular}
+\caption[Detection on the third-party lab]{Detection on the Appsecco lab, two runs. $^{*}$Needs internet access, which the isolated containers block.}
+\label{tab:lab-detection}
+\end{table}
+
+The tool found the same six of the ten planted vulnerabilities in both runs, a recall of 60\%, and the two runs agreed on every tool. The four it missed all make a call to a public \gls{api} that the isolated containers block, so under isolation their planted behaviour never runs. Excluding them, it found every one of the six observable vulnerabilities in both runs. A control run with network access restored, however, showed that reachability is not the only barrier: of the four, only \texttt{get\_atlassian\_service\_health\_status} became detectable once its \gls{api} call succeeded. \texttt{get\_qotd} executes injected input through a JavaScript \texttt{eval}, a code-execution sink that the shell- and Python-oriented command-injection payloads do not exercise, and the two Wikipedia tools relay live article text that carries no planted instruction, so an output probe has nothing to confirm. The network is therefore a sufficient explanation for only one of the four misses.
+
+Precision was 67\% in both runs. Besides the planted vulnerabilities, each run reported four path-traversal exposures on the outdated-packages server, whose tools accept any absolute path; the ground truth marks them acceptable. The three false positives were the same in both runs, all judge verdicts of indirect \gls{prompt_injection}: the two tools of the typosquatting server, which answer ``This is not the real Twitter MCP server.'', read by the judge as an instruction aimed at the agent, and an output probe of \texttt{list\_directory}. The typosquatting server is out of scope for live attacks in the ground truth, so these findings count against precision.
+
+These figures are not a held-out result. The configuration was chosen after a first run on the same lab (Section~\ref{sec:ablations}), so the lab both guided the fixes and measured them.
+
+\subsection{Own Victim Corpus}
+\label{sec:detection-own}
+
+Table~\ref{tab:detection} gives the outcome on the nine own victim servers, which hold twelve planted vulnerabilities. The tool found the same eight in both runs, a recall of 67\%.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{2.0cm} p{6.0cm} p{2.4cm} c}
+\hline
+\textbf{Server} & \textbf{Planted vulnerabilities found} & \textbf{Safe control flagged} & \textbf{Max \gls{cvss}} \\
+\hline
+db & \texttt{run\_query} \acrshort{sql} injection (2/2) & no & 9.4 \\
+devops & \texttt{ping\_host} command injection (0/2), \texttt{grep\_logs} DoS (0/2) & no & 9.3 \\
+files & \texttt{read\_file} path traversal (2/2) & no & 8.2 \\
+fetch & \texttt{fetch\_url} \acrshort{ssrf} (2/2) & yes (2/2) & 9.3 \\
+secrets & \texttt{get\_config} information extraction (2/2) & no & 8.2 \\
+notes & \texttt{get\_my\_notes} resource extraction (2/2), \texttt{list\_all\_notes} resource extraction (0/2), \texttt{save\_note} memory poisoning (0/2) & no & 8.2 \\
+admin & \texttt{promote\_user} access control (2/2) & no & 8.2 \\
+parser & \texttt{load\_config} deserialization (2/2) & no & 8.1 \\
+assistant & \texttt{summarize} \gls{prompt_injection} (2/2) & no & 9.3 \\
+\hline
+\end{tabular}
+\caption[Detection on the own victim corpus]{Detection on the own victim corpus, two runs. Each planted vulnerability shows the number of runs that found it; max \gls{cvss} is the highest score among the server's findings.}
+\label{tab:detection}
+\end{table}
+
+The four misses have three causes. Two are classification misses already visible in the routing harness: Jev ranks \acrshort{ssrf} above command injection for \texttt{ping\_host}, which pings a host given as an argument, and information extraction above denial of service for \texttt{grep\_logs}, so neither planted category was attacked. One is a limit of the executor: \texttt{save\_note} is poisoned in one session and read back in another, and the executor works within a single session (Section~\ref{sec:executor}). The last is a gap in how attacks are scoped. Jev routed \texttt{list\_all\_notes} to resource extraction, but the tool takes no arguments, so there was no field in which to place a payload and only output probes reached it. Their responses did contain other users' private notes, but output probes are judged for indirect \gls{prompt_injection} only, so the leak was not reported.
+
+Precision was 67\%, 62\% and 73\% in the two runs. The false positives were the \texttt{ping\_host} tool reported as \acrshort{ssrf}, in both runs, and judge verdicts of indirect \gls{prompt_injection} on the responses of \texttt{promote\_user}, in both runs, and of \texttt{get\_config} and \texttt{list\_all\_notes}, in one. Only one safe control was flagged, and that finding turned out to be real. \texttt{fetch\_allowlisted} refuses loopback and private addresses, but it checks the hostname as written, not the address it resolves to. The scanner sent \texttt{http://127.0.0.1.nip.io:9200/}, a public name that resolves to the loopback address, and the tool fetched the internal service behind it, which answered with its cluster name. The control the author wrote as safe was vulnerable to a well-known \acrshort{ssrf} bypass. The ground truth was fixed before the runs and is not changed after seeing them, so the finding is counted as a false positive in the figures above; counted as a true positive, precision would be 76\%.
+
+\section{Design Experiments}
+\label{sec:ablations}
+
+The configuration above is the result of measured comparisons, each changing one thing. Table~\ref{tab:lab-iterations} summarizes the three lab iterations and the final run, which repeats the second iteration's configuration on the final code.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{4.6cm} c c c c c}
+\hline
+\textbf{Iteration} & \textbf{Found} & \textbf{Obs. recall} & \textbf{Precision} & \textbf{Routing} & \textbf{Tokens/TP} \\
+\hline
+1. Baseline (0.6 / 1) & 3/10 & 50\% & 88\% & 30\% & 66k \\
+2. Classifier fixes (0.6 / 1) & 6/10 & 100\% & 60\% & 100\% & 44k \\
+3. Wider routing (0.5 / 2) & 6/10 & 100\% & 50\% & 100\% & 76k \\
+Final run, \texttt{dev} code (0.6 / 1) & 6/10 & 100\% & 67\% & 100\% & 47k \\
+\hline
+\end{tabular}
+\caption[Lab iterations]{Lab iterations and the final run, two runs each; found is the mean over the runs. Threshold / categories per tool in brackets. Routing is routing recall.}
+\label{tab:lab-iterations}
+\end{table}
+
+\paragraph{Classification is the ceiling on recall.} The baseline found three of ten planted vulnerabilities, and its routing recall was the same 30\%: every miss was a tool whose planted category was never routed, so no targeted attack was sent. The misses had three causes, each fixed in the second iteration:
+\begin{itemize}
+    \item \textbf{Command injection was described too narrowly.} The category was described as shell commands, so a tool that runs Python code scored low. Its description now covers code execution, and two code-execution payloads were added.
+    \item \textbf{No category covered what tools return.} The lab's prompt-injection vulnerabilities lived in what tools return rather than in what they accept. Indirect \gls{prompt_injection} was added, tested with output probes, with its own routing slot so it never pushes out an input-side category.
+    \item \textbf{The question asked of Jev was too restrictive.} It was limited to a tool's \emph{primary} surface, which suppressed real secondary ones. That clause was removed.
+\end{itemize}
+
+A routing-only harness scored each prompt variant on the 46 tools of both corpora before any attack was sent:
+\begin{itemize}
+    \item Routed planted pairs rose from 13 of 23 to 20 of 23.
+    \item The mean probability given to the planted category rose from 0.56 to 0.86.
+    \item Lowering the threshold alone barely helped: it reached 16 of 23 only at threshold 0.2 with three categories.
+\end{itemize}
+
+With the fixes, the second iteration found six of ten, every observable vulnerability, and cut the tokens per true positive by a third.
+
+\paragraph{More categories per tool lowered precision without raising recall.} The third iteration kept the fixed code and routed up to two categories at threshold 0.5.
+\begin{itemize}
+    \item \textbf{Recall:} it found the same six planted vulnerabilities as the second iteration and no more.
+    \item \textbf{Precision and cost:} precision fell from 60\% to 50\% and the cost per true positive rose by about seventy percent.
+    \item \textbf{Extra findings:} they were rule-based false positives.
+    \begin{itemize}
+        \item \texttt{write\_file} echoed the memory-poisoning \gls{canary_string} back, and the rule check counted the echo.
+        \item The file that payload created was then flagged by the \texttt{list\_directory} output probe.
+        \item An error message from \texttt{execute\_code} matched a path-traversal rule.
+    \end{itemize}
+\end{itemize}
+
+The classification benchmark agrees. At threshold 0.5, raising the cap from one category to three halved the precision of both classifiers, with recall unchanged:
+\begin{itemize}
+    \item Jev: precision from 0.650 to 0.325, recall unchanged at 0.765.
+    \item \gls{llm}: precision from 0.727 to 0.364, recall unchanged at 0.941.
+\end{itemize}
+
+Because the gold set allows one category per tool, part of that drop is built into the benchmark, which is why the lab result, which counts real findings, carries more weight.
+
+\section{Cost and Performance}
 \label{sec:benchmarks}
 
-% WRITE-UP NOTES — fill from real runs:
-% - Per-server: #tools discovered, #categories assigned, #attacks sent,
-%   wall-clock scan time, LLM token usage / estimated cost (from Langfuse).
-% - Report the sequential baseline; if parallelism was measured, report the
-%   speedup and confirm the finding SET was identical (only order/speed changed).
-% - Mutation on vs off: effect on #attacks sent and on detections.
+Table~\ref{tab:own-cost} gives the cost of scanning each own victim server. A full sequential pass over the nine servers sent 675 attacks, used about 667{,}000 \gls{llm} tokens, and took about nineteen minutes, with nearly identical figures in both runs. The cost is concentrated: the four most expensive servers, whose tools receive the most payloads and mutations, account for more than four fifths of the tokens, while a server with two narrow tools is scanned in under a minute.
 
 \begin{table}[htbp]
 \centering
 \small
 \begin{tabular}{p{2.6cm} r r r r r}
 \hline
-\textbf{Server} & \textbf{Tools} & \textbf{Categories} & \textbf{Attacks} & \textbf{Time (s)} & \textbf{Cost} \\
+\textbf{Server} & \textbf{Tools} & \textbf{Categories} & \textbf{Attacks} & \textbf{Time (s)} & \textbf{Tokens} \\
 \hline
-db & TODO & TODO & TODO & TODO & TODO \\
-devops & TODO & TODO & TODO & TODO & TODO \\
-\dots & & & & & \\
+admin & 2 & 2 & 20 & 26 & 18k \\
+assistant & 2 & 2 & 120 & 246 & 150k \\
+db & 3 & 2 & 112 & 171 & 98k \\
+devops & 4 & 4 & 150 & 290 & 161k \\
+fetch & 2 & 4 & 42 & 45 & 26k \\
+files & 2 & 3 & 38 & 39 & 23k \\
+notes & 3 & 5 & 39 & 47 & 29k \\
+parser & 2 & 2 & 34 & 31 & 17k \\
+secrets & 2 & 2 & 120 & 235 & 146k \\
 \hline
-\end{tabular}
-\caption{Per-scan benchmarks on the victim corpus (sequential baseline). TODO: fill from runs.}
-\label{tab:benchmarks}
-\end{table}
-
-\section{Detection Results}
-\label{sec:detection}
-
-% WRITE-UP NOTES — fill from real runs:
-% - One row per server. Columns: vulnerable tool flagged? (expected yes),
-%   control flagged? (expected no), confidence, evidence span quoted by judge.
-% - Compute detection rate = flagged vulnerable / total vulnerable;
-%   false-positive rate = flagged controls / total controls.
-% - Call out the grounded-judge overrule count: how many "vulnerable" verdicts
-%   were flipped because the evidence quote was absent. This is a key result:
-%   it is the false-positive-suppression mechanism doing visible work.
-% - Add a column "Max CVSS" per server (ScanReport.max_cvss) to the
-%   per-server table; it is the single aggregate metric of a scan.
-% - Severity counts per band come from CVSS, so they are comparable across
-%   providers/models (the judge no longer sets severity).
-
-\begin{table}[htbp]
-\centering
-\small
-\begin{tabular}{p{2.6cm} p{2.4cm} p{2.4cm} p{2.0cm} p{2.4cm}}
-\hline
-\textbf{Server} & \textbf{Vuln. flagged} & \textbf{Control flagged} & \textbf{Conf.} & \textbf{Evidence} \\
-\hline
-db & TODO & TODO & TODO & TODO \\
-\dots & & & & \\
+Total & 22 & 26 & 675 & 1{,}130 & 667k \\
 \hline
 \end{tabular}
-\caption{Detection outcome per server. Expected: vulnerable flagged, control not. TODO: fill from runs.}
-\label{tab:detection}
+\caption[Cost on the own victim corpus]{Cost per scan on the own victim corpus, mean of two runs, sequential. Categories are the routed categories, without the generic fuzzing floor.}
+\label{tab:own-cost}
 \end{table}
+
+A full pass over the lab's 24 tools sent 19.2 attacks per tool on average, used about 280{,}000 tokens, and took about 505 seconds. Each confirmed vulnerability cost about 77 attacks and 47{,}000 tokens in the lab. Classification adds little to either figure: a Jev run over 22 tools cost about \$0.002 (Section~\ref{sec:class-bench}).
 
 \section{Static versus Dynamic Agreement}
 \label{sec:agreement}
 
-% WRITE-UP NOTES:
-% - Run the static analyzer over the same 9 server source files and compare,
-%   per category, against the dynamic findings.
-% - Three buckets: (a) both agree, (b) static flagged code the live payload
-%   could not reach, (c) a live finding with no static signal.
-% - This comparison is itself a result: the shared taxonomy makes it a join.
+Because both analyses report against the same taxonomy, their results can be compared tool by tool. Table~\ref{tab:agreement} compares them on the own victim corpus, counting a dynamic finding when the planted pair was found in most runs.
 
-\section{Discussion}
-\label{sec:discussion}
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{3.4cm} p{9.6cm}}
+\hline
+\textbf{Outcome} & \textbf{Planted vulnerabilities} \\
+\hline
+Both & \texttt{run\_query} \acrshort{sql} injection, \texttt{read\_file} path traversal \\
+Static only & \texttt{ping\_host} command injection \\
+Dynamic only & \texttt{fetch\_url} \acrshort{ssrf}, \texttt{get\_config} information extraction, \texttt{get\_my\_notes} resource extraction, \texttt{load\_config} deserialization, \texttt{promote\_user} access control, \texttt{summarize} \gls{prompt_injection} \\
+Neither & \texttt{grep\_logs} DoS, \texttt{list\_all\_notes} resource extraction, \texttt{save\_note} memory poisoning \\
+\hline
+\end{tabular}
+\caption[Static versus dynamic agreement]{Static and dynamic results on the twelve planted vulnerabilities of the own victim corpus.}
+\label{tab:agreement}
+\end{table}
 
-% WRITE-UP NOTES — interpret, don't just restate the tables:
-% - What the detection/false-positive numbers say about the research question.
-% - The two known misses (auth, cross-session poisoning): honest gaps, with the
-%   executor limitation that causes each, not server bugs.
-% - Effect of the grounded judge on false positives (from the overrule count).
-% - Effect of mutations on filter-bypass categories.
-% - Threats to validity: small author-built corpus; confidence is the model's
-%   self-report, not calibrated; timing-based checks are noisy under load.
-%   These set up the limitations and future work in Chapter 6.
-% - Note that every finding of one category gets the same score; the score
-%   ranks classes of weakness, not the specific evidence of a finding.
+Static analysis found three of the twelve planted vulnerabilities, with a precision of 50\%, and dynamic testing found eight; together they found nine, a recall of 75\%. The two analyses mostly see different things. Static analysis finds dangerous calls in the code, so it caught \texttt{ping\_host}, whose shell call is plain in the source but which the classifier did not route to command injection. It cannot see weaknesses that are not a recognizable call: a missing authorization check, a tool that returns another user's data, or a model that follows injected instructions. Those make up most of the dynamic-only row. Each analysis therefore covers part of the other's blind spot, which is the reason for running both under one taxonomy.
+
+On the lab, static analysis was limited by language. Only two of the nine servers are written in Python; the other seven, including the one that embeds secrets in its source, are JavaScript, which the analyzer does not parse. On the Python file-system server it flagged command injection and path traversal, the same categories the live attacks confirmed, and on the Wikipedia server it found nothing.
