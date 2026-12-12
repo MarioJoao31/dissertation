@@ -1,8 +1,11 @@
 \documentclass[a4paper,12pt,twoside]{book}
+\usepackage{longtable}
+\usepackage{float}
 \usepackage{mei/mei}
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric}
-\usepackage[figuresright]{rotating}
+% Landscape pages: a real landscape page size, so the running header and page number turn with the figure.
+\newenvironment{landscapepage}{\clearpage\global\pdfpagewidth=297mm\global\pdfpageheight=210mm\newgeometry{left=25mm,top=25mm,textwidth=247mm,textheight=160mm}}{\clearpage\restoregeometry\global\pdfpagewidth=210mm\global\pdfpageheight=297mm}
 \definecolor{accent}{HTML}{00C83C}
 \definecolor{accentdark}{HTML}{009A2E}
 \lstdefinestyle{attack}{float=false, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, frame=single, frameround=ffff, rulecolor=\color{accentdark}, backgroundcolor=\color{accent!6}, xleftmargin=0.5em, xrightmargin=0.5em, aboveskip=0.6em, belowskip=0.6em}
@@ -15,8 +18,8 @@
 \title{ Secure Development and Testing Tool for Model Context Protocol
 Implementations}
 \author{Mário João de Araújo Pinto}
-% \propostaDissertacao % ou \propostaProjeto
 \propostaProjeto
+\renewcommand{\proposta}{Master's Dissertation}
 \MEI
 \date{\today}
 
@@ -36,11 +39,11 @@ Implementations}
 \maketitle
 
 \begin{resumo}
-A crescente adoção do Model Context Protocol (MCP) tem permitido que sistemas baseados em modelos de linguagem interajam com ferramentas externas, bases de dados e serviços, expandindo significativamente as suas capacidades. Contudo, esta maior conectividade introduz novas superfícies de ataque e riscos de segurança, incluindo ataques de prompt injection, acesso não autorizado a dados e uso indevido de ferramentas.\footnote{O texto desta dissertação foi revisto com o apoio de uma ferramenta de inteligência artificial; o conteúdo e as conclusões são da responsabilidade do autor.}
+A crescente adoção do Model Context Protocol (MCP) tem permitido que sistemas baseados em modelos de linguagem interajam com ferramentas externas, bases de dados e serviços, expandindo significativamente as suas capacidades. Contudo, esta maior conectividade introduz novas superfícies de ataque e riscos de segurança, incluindo ataques de prompt injection, acesso não autorizado a dados e uso indevido de ferramentas.
 
-Esta dissertação apresenta o desenvolvimento de uma ferramenta de segurança para implementações MCP, com foco na identificação, mitigação e prevenção de vulnerabilidades específicas deste ecossistema. A ferramenta testa um servidor MCP de cada vez, através da interface cliente-servidor do protocolo e do seu código-fonte; fluxos entre múltiplos agentes (agente-para-agente) e pipelines de Retrieval-Augmented Generation (RAG) ficam fora do âmbito dos testes. Seguindo uma abordagem de Design Science Research, foi concebido e validado um artefacto técnico aplicável a contextos reais.
+Esta dissertação apresenta o desenvolvimento de uma ferramenta de segurança para implementações MCP, com foco na identificação, mitigação e prevenção de vulnerabilidades específicas deste ecossistema. A ferramenta testa um servidor MCP de cada vez, através da interface cliente-servidor do protocolo e do seu código-fonte. Seguindo uma abordagem de Design Science Research, foi concebido e validado um artefacto técnico aplicável a contextos reais. Na avaliação, a análise dinâmica encontrou 6 de 10 vulnerabilidades plantadas num laboratório de terceiros (recall de 60\%, precisão de 67\%) e 8 de 12 num corpus próprio (recall de 67\%, precisão entre 62\% e 73\%); combinada com a análise estática, atingiu 9 de 12 (recall de 75\%) no corpus próprio. Na classificação de 22 ferramentas, o Jev obteve F1 de 0,857, contra 0,842 a 0,865 de um classificador baseado em LLM, a cerca de um oitavo do custo.
 
-O principal contributo consiste numa ferramenta que combina duas análises complementares sobre a mesma taxonomia de vulnerabilidades: uma análise dinâmica que se liga a um servidor MCP em execução, classifica as suas ferramentas com recurso a um modelo System One, que devolve decisões tipadas com probabilidades em vez de texto, e executa ataques adversariais controlados, gerados e avaliados por um Large Language Model, e uma análise estática que inspeciona o código-fonte Python de um servidor sem o executar. O objetivo é estabelecer boas práticas de segurança que reduzam o risco associado à adoção do MCP em ambientes empresariais e infraestruturas críticas.
+O principal contributo consiste numa ferramenta que combina duas análises complementares sobre a mesma taxonomia de vulnerabilidades: uma análise dinâmica que se liga a um servidor MCP em execução, classifica as suas ferramentas com recurso a um modelo System One, que devolve classificações com probabilidades em vez de texto, e executa ataques adversariais controlados, gerados e avaliados por um Large Language Model, e uma análise estática que inspeciona o código-fonte Python de um servidor sem o executar. O objetivo é estabelecer boas práticas de segurança que reduzam o risco associado à adoção do MCP em ambientes empresariais e infraestruturas críticas.
 
 \vspace{1em}
 \noindent\textbf{Palavras-chave:} Model Context Protocol (MCP); Segurança de Sistemas de IA; \textit{Prompt Injection}; Testes Adversariais; Análise Estática e Dinâmica; \textit{Large Language Models}; Modelos System One; \textit{Design Science Research}
@@ -49,16 +52,32 @@ O principal contributo consiste numa ferramenta que combina duas análises compl
 \end{resumo}
 
 \begin{abstract}
-The increasing adoption of the Model Context Protocol (MCP) has enabled language model--based systems to interact with external tools, databases, and services, significantly expanding their capabilities. However, this increased connectivity introduces new attack surfaces and security risks, including prompt injection attacks, unauthorized data access, and tool misuse.\footnote{The text of this dissertation was revised with the assistance of an AI tool; its content and conclusions are the author's own.}
+The increasing adoption of the Model Context Protocol (MCP) has enabled language model--based systems to interact with external tools, databases, and services, significantly expanding their capabilities. However, this increased connectivity introduces new attack surfaces and security risks, including prompt injection attacks, unauthorized data access, and tool misuse.
 
-This dissertation presents the development of a security tool for MCP implementations, focusing on the identification, mitigation, and prevention of vulnerabilities specific to this ecosystem. The tool tests one MCP server at a time, through the protocol's client-to-server interface and its source code; multi-agent (agent-to-agent) flows and Retrieval-Augmented Generation (RAG) pipelines are outside its testing scope. Following a Design Science Research approach, a technical artifact was designed and validated for real-world application.
+This dissertation presents the development of a security tool for MCP implementations, focusing on the identification, mitigation, and prevention of vulnerabilities specific to this ecosystem. The tool tests one MCP server at a time, through the protocol's client-to-server interface and its source code. Following a Design Science Research approach, a technical artifact was designed and validated for real-world application. In the evaluation, dynamic analysis found 6 of 10 planted vulnerabilities in a third-party lab (60\% recall, 67\% precision) and 8 of 12 in the own corpus (67\% recall, 62--73\% precision); combined with static analysis, it found 9 of 12 (75\% recall) in the own corpus. On a classification benchmark of 22 tools, Jev reached an F1 score of 0.857, against 0.842--0.865 for an LLM classifier, at about one eighth of the cost.
 
-The main contribution is a tool that combines two complementary analyses over a single vulnerability taxonomy: a dynamic analysis that connects to a running MCP server, classifies its exposed tools with a System One model, which returns typed probabilistic decisions instead of text, and executes controlled adversarial attacks synthesized and judged by a Large Language Model, and a static analysis that inspects a server's Python source code without executing it. The goal is to establish security best practices that reduce the risks associated with MCP adoption in enterprise and critical infrastructure environments.
+The main contribution is a tool that combines two complementary analyses over a single vulnerability taxonomy: a dynamic analysis that connects to a running MCP server, classifies its exposed tools with a System One model, which returns probabilistic classifications instead of text, and executes controlled adversarial attacks synthesized and judged by a Large Language Model, and a static analysis that inspects a server's Python source code without executing it. The goal is to establish security best practices that reduce the risks associated with MCP adoption in enterprise and critical infrastructure environments.
 
 
 \vspace{1em}
 \noindent\textbf{Keywords:} Model Context Protocol (MCP); AI Systems Security; Prompt Injection; Adversarial Testing; Static and Dynamic Analysis; Large Language Models; System One Models; Design Science Research
 \end{abstract}
+
+%% AI-use disclosure, on its own page.
+\clearpage
+\thispagestyle{empty}
+\vspace*{\fill}
+\begin{center}
+\begin{minipage}{0.8\textwidth}
+\small\itshape
+O texto desta dissertação foi revisto com o apoio de uma ferramenta de inteligência artificial; o conteúdo e as conclusões são da responsabilidade do autor.
+
+\medskip
+The text of this dissertation was revised with the assistance of an AI tool; its content and conclusions are the author's own.
+\end{minipage}
+\end{center}
+\vspace*{\fill}
+\clearpage
 
 %% Comment the following part if you are not acknowledging anybody
 %\begin{agradecimentos}

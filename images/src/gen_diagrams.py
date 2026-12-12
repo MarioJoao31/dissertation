@@ -119,8 +119,33 @@ def deploy():
     return svg(1280, 660, b, n)
 
 
+def mcp_interactions():
+    n = "mcp-interactions"
+    b = group(60, 110, 600, 300, "Host application (trust boundary)")
+    b += box(260, 140, 200, 64, "HOST", "Host orchestration", ["consent, permissions,", "context"])
+    b += box(90, 290, 200, 60, "LLM", "LLM / Model")
+    b += box(430, 290, 200, 60, "MCP", "MCP Client", ["1:1 session per server"])
+    b += box(260, 20, 200, 50, "USER", "User", kind="ext")
+    b += box(430, 480, 200, 60, "MCP", "MCP Server", kind="focal")
+    b += box(430, 600, 200, 60, "EXT", "External Tools / APIs", ["DB, SaaS, filesystem"], "ext")
+    b += edge("M 330,70 L 330,140", n, "a", "prompt", 330, 92)
+    b += edge("M 390,140 L 390,70", n, "a", "answer", 390, 118)
+    b += edge("M 290,204 L 290,246 L 230,246 L 230,290", n, "a", "prompt + tools", 230, 268)
+    b += edge("M 150,290 L 150,172 L 260,172", n, "a", "response / tool call", 150, 225)
+    b += edge("M 430,204 L 430,246 L 490,246 L 490,290", n, "a", "run tool call", 490, 268)
+    b += edge("M 570,290 L 570,172 L 460,172", n, "a", "tool result", 570, 225)
+    b += edge("M 500,350 L 500,480", n, "l", "request", 500, 430)
+    b += edge("M 560,480 L 560,350", n, "l", "response", 560, 380)
+    b += edge("M 500,540 L 500,600", n, "a", "execute", 500, 570)
+    b += edge("M 560,600 L 560,540", n, "a", "result", 560, 570)
+    b += (f'<text x="60" y="470" fill="{LINK}" font-size="9" {MONO}>MCP protocol (JSON-RPC 2.0)</text>'
+          f'<text x="60" y="484" fill="{LINK}" font-size="9" {MONO}>between client and server</text>')
+    return svg(720, 690, b, n)
+
+
 if __name__ == "__main__":
-    for name, fn in (("tech-stack", tech_stack), ("deploy-containers", deploy)):
+    for name, fn in (("tech-stack", tech_stack), ("deploy-containers", deploy),
+                     ("mcp-interactions", mcp_interactions)):
         with open(f"{name}.svg", "w") as f:
             f.write(fn())
         print("wrote", name)

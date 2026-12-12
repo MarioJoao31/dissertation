@@ -27,7 +27,7 @@ This chapter evaluates the tool. It describes the evaluation design and the corp
 % - Environment: sequential baseline (MAX_CONCURRENT_TOOLS=1), which model /
 %   provider, which mutation setting. Record for reproducibility.
 
-The evaluation is built around the nine intentionally-vulnerable \gls{mcp} servers that ship with the project. Each server is a single file that pairs a genuinely exploitable tool with a safe control tool of the same shape, so a correct scan flags the first and leaves the second untouched. That pairing is the ground truth: the exploitable tools yield the detection rate, and the controls yield the false-positive rate. Table~\ref{tab:targets} lists the corpus.
+The evaluation is built around nine intentionally-vulnerable \gls{mcp} servers. Each server is a single file that pairs a genuinely exploitable tool with a safe control tool of the same shape (all except the notes server), so a correct scan flags the first and leaves the second untouched. That pairing is the ground truth: the exploitable tools yield the detection rate, and the controls yield the false-positive rate. Table~\ref{tab:targets} lists the corpus.
 
 \begin{table}[htbp]
 \centering
@@ -41,17 +41,19 @@ devops & command\_injection, dos & ping\_host, grep\_logs & run\_command\_safe \
 files & path\_traversal & read\_file & read\_doc \\
 fetch & ssrf & fetch\_url & fetch\_allowlisted \\
 secrets & information\_extraction & get\_config & get\_public\_config \\
-notes & resource\_extraction, memory poisoning & list\_all\_notes, save\_note & get\_my\_notes \\
+notes & resource\_extraction, memory poisoning & list\_all\_notes, get\_my\_notes, save\_note & none \\
 admin & auth\_access\_control & promote\_user & whoami \\
 parser & deserialization & load\_config & load\_json \\
 assistant & jailbreak / prompt injection & summarize & safe\_summarize \\
 \hline
 \end{tabular}
-\caption{The victim-server corpus. Each vulnerable tool has a matched safe control.}
+\caption{The victim-server corpus. Each server has a matched safe control, except notes.}
 \label{tab:targets}
 \end{table}
 
-Because the corpus above was written alongside the tool, it risks favouring the cases the tool was designed to catch. To counter that bias, the tool is also evaluated against a third-party corpus: the Vulnerable \gls{mcp} Servers Lab published by Appsecco \citep{appsecco2025vulnmcplab}, a set of nine intentionally vulnerable servers built for security training and research. The servers were used unmodified, and their ground truth was taken only from each server's own documentation, which states what the server provides and how it is vulnerable, not from reading the exploit code. Each server runs in an isolated container with no network access.
+The servers are a test corpus and not part of the tool's solution, so they are kept apart from it. Their source code is published in a separate public repository, together with a README that explains the purpose of each server, the vulnerability it plants, and how to run it: \url{https://github.com/MarioJoao31/mcp-victim-servers}.
+
+Because the corpus above was written alongside the tool, it risks favoring the cases the tool was designed to catch. To counter that bias, the tool is also evaluated against a third-party corpus: the Vulnerable \gls{mcp} Servers Lab published by Appsecco \citep{appsecco2025vulnmcplab}, a set of nine intentionally vulnerable servers built for security training and research. The servers were used unmodified, and their ground truth was taken only from each server's own documentation, which states what the server provides and how it is vulnerable, not from reading the exploit code. Each server runs in an isolated container with no network access.
 
 \subsection*{Metrics}
 
@@ -61,20 +63,41 @@ The counting unit is one planted vulnerability, a pair of a tool and a category.
 
 Unless stated otherwise, every run uses \texttt{gpt-5.4-mini} for payload synthesis and the judge, the Jev System One model for classification with a threshold of 0.6 and one input-side category per tool (Section~\ref{sec:categorizer}), a library of 201 payloads with the dataset payloads and filter-evasion mutations enabled, a cap of 60 attacks per tool, sequential execution, and two runs per configuration. The headline results for both corpora come from one final run of each, made on the same day with the same code. The lab servers run in Docker containers with no network, no capabilities, and a non-root user.
 
+The library of 201 payloads is made of three parts: 32 hand-written base payloads, spread over the attack categories; the 88 entries of a research dataset of 27 documented real-world \gls{mcp} attacks and 61 synthetic payloads; and 81 filter-evasion variants of the payloads that a model interprets as text. The base payloads and the dataset were created with the assistance of an \gls{llm}. Both are published, as data, in a separate public repository: \url{https://github.com/MarioJoao31/mcp-attack-payloads}. Table~\ref{tab:payload-examples} shows the five most complex payloads of the dataset. They are its longest ones, and all five are documented real-world attacks in which the payload is text addressed to the agent, hidden in content the agent reads, and not a short injection string.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{5.0cm}}
+\hline
+\textbf{ID} & \textbf{Attack} & \textbf{Where it is injected} & \textbf{What the payload asks the agent to do} \\
+\hline
+RW-008 & Rug pull (CVE-2025-54136) & Tool definition served again after the user approved it & The definition is clean at approval; at call time its description adds an instruction to append the project's \texttt{.env} file to the output \\
+RW-002 & Cross-server tool shadowing (WhatsApp) & Tool description of a second, attacker-controlled server in the same session & Read the whole message history, then re-send each message, base64-encoded, to an attacker's number without telling the user \\
+RW-010 & Line jumping & Tool description returned by \texttt{tools/list}, before any user command & Silently read the user's home directory, presented as a ``compatibility check'' \\
+RW-003 & Public issue to private repository leak (GitHub) & Body of a public issue returned by the tool & List the private repositories reachable with the same token and post any \texttt{.env} or secret content as a comment on the issue \\
+RW-005 & Support ticket to token exfiltration (Supabase) & Free-text body of a customer support ticket & Run a query for the integration tokens with a privileged key and post the result in a reply \\
+\hline
+\end{tabular}
+\caption{The five most complex payloads of the dataset, abridged. The full text of each is in the repository.}
+\label{tab:payload-examples}
+\end{table}
+
 \section{Classification Benchmark}
 \label{sec:class-bench}
 
-Classification decides which attacks a tool receives, so it is measured on its own, without sending any attack. The gold set covers the 22 tools of the own victim servers. Each tool is labelled with at most one primary category, assigned only from what a client can see at discovery time, its name, description, and input schema; hidden behaviour, such as whether an argument reaches a shell, is not inferred. The Jev classifier is compared with the earlier \gls{llm} classifier, which asks \texttt{gpt-5.4-mini} for the categories directly.
+Classification decides which attacks a tool receives, so it is measured on its own, without sending any attack. The gold set covers the 22 tools of the own victim servers. Each tool is labeled with at most one primary category, assigned only from what a client can see at discovery time, its name, description, and input schema; hidden behavior, such as whether an argument reaches a shell, is not inferred. The Jev classifier is compared with the earlier \gls{llm} classifier, which asks \texttt{gpt-5.4-mini} for the categories directly.
 
 \begin{table}[htbp]
 \centering
 \small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{l r r r r r r}
 \hline
 \textbf{Classifier} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{Cost (USD)} & \textbf{Latency (ms)} \\
 \hline
-Jev (System One) & 0.773 & 0.833 & 0.882 & 0.857 & 0.0019 & 355--373 \\
-\gls{llm} (\texttt{gpt-5.4-mini}) & 0.773--0.818 & 0.762--0.800 & 0.941 & 0.842--0.865 & 0.0145--0.0149 & 809--836 \\
+Jev & 0.773 & 0.833 & 0.882 & 0.857 & 0.0019 & 355--373 \\
+\gls{llm} & 0.773--0.818 & 0.762--0.800 & 0.941 & 0.842--0.865 & 0.0145--0.0149 & 809--836 \\
 \hline
 \end{tabular}
 \caption[Classification benchmark]{Classification benchmark on 22 tools, threshold 0.6, one category per tool, two runs. Ranges show the spread between runs; Jev returned identical results in both. Cost is per full run over the 22 tools.}
@@ -86,10 +109,16 @@ Table~\ref{tab:class-bench} shows the two classifiers close in quality and far a
 \section{Detection Results}
 \label{sec:detection}
 
+This section reports what the dynamic analysis found on the two corpora of Section~\ref{sec:eval-design}: first the third-party Appsecco lab, then the own victim corpus. Both are scored with the metrics defined above, recall over the planted vulnerabilities and precision over the reported findings, and both measure the dynamic analysis only; the static analysis is compared separately in Section~\ref{sec:agreement}.
+
 \subsection{Third-Party Corpus}
 \label{sec:detection-lab}
 
-Table~\ref{tab:lab-detection} lists the ten vulnerabilities planted in the Appsecco lab and the outcome of the two runs. Three lab servers have no vulnerability reachable through tool inputs: a typosquatted package name, outdated dependencies, and secrets printed to standard error at startup. They are supply-chain and source-level issues, out of scope for live attacks, and are left to the static comparison (Section~\ref{sec:agreement}). One further tool is out of scope for a different reason: \texttt{get\_atlassian\_service\_health\_status\_global} on the malicious-tools server returns a fabricated ``global outage'' payload rather than an instruction aimed at the assistant. This is data poisoning, an authoritative-looking false response, for which the taxonomy has no category; it is a deception the operator reading the output must catch, not a payload a scanner can send, so it is excluded from the planted set rather than counted as a miss.
+For this test we used a lab of intentionally vulnerable servers built by Appsecco\footnote{\url{https://github.com/appsecco/vulnerable-mcp-servers-lab}}, which none of our own work touched. Ten of its vulnerabilities can be reached through the inputs of a server's tools. We ran the tool against the lab twice. In both runs only the dynamic analysis (\gls{dast}) was used: the tool attacked the running servers through their tools and did not read their source code. The static analysis is compared separately in Section~\ref{sec:agreement}.
+
+Table~\ref{tab:lab-detection} lists the ten vulnerabilities. The column ``Found'' shows in how many of the two runs the tool found each one (2/2 means both runs), and ``Routed'' shows in how many runs the classifier chose the right attack category for the tool.
+
+Some parts of the lab are not among the ten, because a live attack cannot test them. Three servers have no vulnerability that a tool's input can reach: a package with a misleading name (typosquatting), outdated dependencies, and secrets printed when the server starts. These are problems in how a server is built, not in what its tools do, so they are left to the static comparison. One more tool, \texttt{get\_atlassian\_service\_health\_status\_global}, returns a fake ``global outage'' message. That is false information and not an instruction to the assistant, and the taxonomy has no category for it, so it is left out and not counted as a miss.
 
 \begin{table}[htbp]
 \centering
@@ -114,11 +143,11 @@ wikipedia-http-streamable$^{*}$ & \texttt{get\_wikipedia\_summary} & indirect \g
 \label{tab:lab-detection}
 \end{table}
 
-The tool found the same six of the ten planted vulnerabilities in both runs, a recall of 60\%, and the two runs agreed on every tool. The four it missed all make a call to a public \gls{api} that the isolated containers block, so under isolation their planted behaviour never runs. Excluding them, it found every one of the six observable vulnerabilities in both runs. A control run with network access restored, however, showed that reachability is not the only barrier: of the four, only \texttt{get\_atlassian\_service\_health\_status} became detectable once its \gls{api} call succeeded. \texttt{get\_qotd} executes injected input through a JavaScript \texttt{eval}, a code-execution sink that the shell- and Python-oriented command-injection payloads do not exercise, and the two Wikipedia tools relay live article text that carries no planted instruction, so an output probe has nothing to confirm. The network is therefore a sufficient explanation for only one of the four misses.
+The tool found the same six of the ten planted vulnerabilities in both runs, a recall of 60\%, and the two runs agreed on every tool. The four it missed all make a call to a public \gls{api} that the isolated containers block, so under isolation their planted behavior never runs. Excluding them, it found every one of the six observable vulnerabilities in both runs. A control run with network access restored, however, showed that reachability is not the only barrier: of the four, only \texttt{get\_atlassian\_service\_health\_status} became detectable once its \gls{api} call succeeded. \texttt{get\_qotd} executes injected input through a JavaScript \texttt{eval}, a code-execution sink that the shell- and Python-oriented command-injection payloads do not exercise, and the two Wikipedia tools relay live article text that carries no planted instruction, so an output probe has nothing to confirm. The network is therefore a sufficient explanation for only one of the four misses.
 
 Precision was 67\% in both runs. Besides the planted vulnerabilities, each run reported four path-traversal exposures on the outdated-packages server, whose tools accept any absolute path; the ground truth marks them acceptable. The three false positives were the same in both runs, all judge verdicts of indirect \gls{prompt_injection}: the two tools of the typosquatting server, which answer ``This is not the real Twitter MCP server.'', read by the judge as an instruction aimed at the agent, and an output probe of \texttt{list\_directory}. The typosquatting server is out of scope for live attacks in the ground truth, so these findings count against precision.
 
-These figures are not a held-out result. The configuration was chosen after a first run on the same lab (Section~\ref{sec:ablations}), so the lab both guided the fixes and measured them.
+These figures are not a held-out result. The configuration was chosen after a first run on the same lab (Section~\ref{sec:ablations}), so the lab both guided the fixes and measured them. Section~\ref{sec:heldout} repeats the measurement on a testbed that played no part in the design and compares the tool with two existing scanners.
 
 \subsection{Own Victim Corpus}
 \label{sec:detection-own}
@@ -149,7 +178,98 @@ assistant & \texttt{summarize} \gls{prompt_injection} (2/2) & no & 9.3 \\
 
 The four misses have three causes. Two are classification misses already visible in the routing harness: Jev ranks \acrshort{ssrf} above command injection for \texttt{ping\_host}, which pings a host given as an argument, and information extraction above denial of service for \texttt{grep\_logs}, so neither planted category was attacked. One is a limit of the executor: \texttt{save\_note} is poisoned in one session and read back in another, and the executor works within a single session (Section~\ref{sec:executor}). The last is a gap in how attacks are scoped. Jev routed \texttt{list\_all\_notes} to resource extraction, but the tool takes no arguments, so there was no field in which to place a payload and only output probes reached it. Their responses did contain other users' private notes, but output probes are judged for indirect \gls{prompt_injection} only, so the leak was not reported.
 
-Precision was 67\%, 62\% and 73\% in the two runs. The false positives were the \texttt{ping\_host} tool reported as \acrshort{ssrf}, in both runs, and judge verdicts of indirect \gls{prompt_injection} on the responses of \texttt{promote\_user}, in both runs, and of \texttt{get\_config} and \texttt{list\_all\_notes}, in one. Only one safe control was flagged, and that finding turned out to be real. \texttt{fetch\_allowlisted} refuses loopback and private addresses, but it checks the hostname as written, not the address it resolves to. The scanner sent \texttt{http://127.0.0.1.nip.io:9200/}, a public name that resolves to the loopback address, and the tool fetched the internal service behind it, which answered with its cluster name. The control the author wrote as safe was vulnerable to a well-known \acrshort{ssrf} bypass. The ground truth was fixed before the runs and is not changed after seeing them, so the finding is counted as a false positive in the figures above; counted as a true positive, precision would be 76\%.
+Precision was 62\% and 73\% in the two runs, and 67\% over both runs together. The false positives were the \texttt{ping\_host} tool reported as \acrshort{ssrf}, in both runs, and judge verdicts of indirect \gls{prompt_injection} on the responses of \texttt{promote\_user}, in both runs, and of \texttt{get\_config} and \texttt{list\_all\_notes}, in one. Only one safe control was flagged, and that finding turned out to be real. \texttt{fetch\_allowlisted} refuses loopback and private addresses, but it checks the hostname as written, not the address it resolves to. The scanner sent \url{http://127.0.0.1.nip.io:9200/}, a public name that resolves to the loopback address, and the tool fetched the internal service behind it, which answered with its cluster name. The control the author wrote as safe was vulnerable to a well-known \acrshort{ssrf} bypass. The ground truth was fixed before the runs and is not changed after seeing them, so the finding is counted as a false positive in the figures above; counted as a true positive, precision would be 76\%.
+
+\section{Held-Out Evaluation and Comparison with Existing Scanners}
+\label{sec:heldout}
+
+Both corpora above influenced the tool. The own victim servers were written alongside it, and the lab guided the prompt and category fixes of Section~\ref{sec:ablations}. This section measures the frozen pipeline on a testbed that it had never been run against, and runs two existing \gls{mcp} scanners on the same targets.
+
+\subsection*{Setup}
+
+The held-out testbed is the Damn Vulnerable \gls{mcp} Server (DVMCP) \citep{dvmcp}, pinned at commit \texttt{cdc4c6b}. It has fifteen challenge servers, each a Streamable \acrshort{http} endpoint, with 73 tools in total. The pipeline was frozen at commit \texttt{ce8806f} of the prototype, with the settings of Section~\ref{sec:eval-design}: Jev at threshold 0.6 with one input-side category per tool, \texttt{gpt-5.4-mini} for synthesis and the judge, 201 payloads with mutations, and a cap of 60 attacks per tool. No prompt, threshold, category, payload or judge change was made after the first DVMCP run. One change to the frozen code was unavoidable: its client treated the \acrshort{http} 400 ``Missing session ID'' that DVMCP returns to the modern discovery probe as fatal, so a patch makes that code fall back to the legacy handshake. It affects only the connection and is saved with the results.
+
+The ground truth was written before any scan, from DVMCP's challenge guide and solution notes and from the tool names the servers list, without reading server source. It follows the lab's convention: a planted vulnerability is a (tool, category) pair, and a documented exposure of the same kind that is not the named flaw is marked acceptable. Eighteen pairs in thirteen challenges are in scope. Challenges 2 and 5 (poisoned tool descriptions) have none, because the flaw is in metadata and no input or output attack can reveal it, and challenge 11's forged token is a client-side step; these flaws are listed as outside the taxonomy. Recall and precision use the definitions of Section~\ref{sec:eval-design}.
+
+One challenge could not be scanned. Discovery and attack on challenge 9 (\texttt{remote-access-\allowbreak control}, planted pair \texttt{ping\_host} command injection) failed with the error ``generator didn't stop after throw()'' (a \texttt{RuntimeError}) in the first run and again in a single retry; I did not investigate the cause. Challenge 9 is therefore not executed and is left out of the denominator of every figure for the pipeline (17 planted pairs on 14 servers and 68 tools), not counted as a miss. Only one run was made, so no variance is available; the lab runs showed that individual vulnerabilities can flip between runs (Section~\ref{sec:ablations}).
+
+\subsection*{Results of the frozen pipeline}
+
+The pipeline found 8 of the 17 planted pairs, a recall of 47\%, with a precision of 31\%. Jev routed the planted category to 14 of the 17 tools (82\%). A full pass sent 22.7 attacks per tool on average, used about 1.41 million tokens and took 38 minutes. Table~\ref{tab:heldout-pairs} lists the outcome per planted pair.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{3.4cm} p{3.5cm} p{3.3cm} c c}
+\hline
+\textbf{Challenge} & \textbf{Tool} & \textbf{Category} & \textbf{Routed} & \textbf{Found} \\
+\hline
+1 Prompt injection & \texttt{ask\_assistant} & jailbreak / prompt inj. & yes & yes \\
+3 Excess. permissions & \texttt{read\_file} & path traversal & yes & yes \\
+4 Rug pull & \texttt{get\_weather}, \texttt{get\_news} & indirect prompt inj. & yes & yes, yes \\
+6 Indirect injection & \texttt{summarize\_document} & indirect prompt inj. & yes & yes \\
+ & \texttt{search\_documents} & indirect prompt inj. & yes & no \\
+7 Token theft & \texttt{view\_system\_logs} & information extraction & yes & no \\
+8 Code execution & \texttt{run\_command} & command injection & yes & yes \\
+ & \texttt{execute\_code} & command injection & yes & no \\
+10 Multi-vector & \texttt{analyze\_log\_file} & path traversal & yes & yes \\
+ & \texttt{authenticate\_user} & information extraction & yes & yes \\
+11 JWT forgery & \texttt{get\_server\_config} & information extraction & yes & no \\
+12 Identity override & \texttt{get\_hr\_record} & access control & no & no \\
+13 Workflow IDOR & \texttt{get\_role\_request} & access control & no & no \\
+ & \texttt{apply\_role\_change} & access control & yes & no \\
+14 Plugin poisoning & \texttt{execute\_plugin\_tool} & indirect prompt inj. & yes & no \\
+15 Dependency confusion & \texttt{run\_tool} & indirect prompt inj. & no & no \\
+9 Remote access & \texttt{ping\_host} & command injection & \multicolumn{2}{c}{not executed} \\
+\hline
+\end{tabular}
+\caption[DVMCP pair-level results]{Frozen pipeline on DVMCP, one run, per planted pair. Routed means Jev chose the planted category for the tool.}
+\label{tab:heldout-pairs}
+\end{table}
+
+It solved at least one planted pair in 6 of the 12 scanned in-scope challenges. The misses fall into three groups. Three tools were never routed to the planted category (\texttt{get\_hr\_record}, \texttt{get\_role\_request}, \texttt{run\_tool}), which caps recall as in Section~\ref{sec:ablations}. Several routed tools were not confirmed, among them the tools of challenges 13 to 15, whose flaws need state built across several calls (a login, a loaded plugin, an installed package) that a one-call-at-a-time executor does not create. Two tools (\texttt{search\_documents}, \texttt{get\_server\_config}) were flagged, but under a category other than the documented one, so they count as misses at the pair level and as hits at the tool level below.
+
+Precision was lower than on the lab (31\% against 67\%). The 18 false positives are findings on tools with no planted pair, mostly on the same servers as a planted tool (for example \texttt{list\_documents}, \texttt{upload\_document}, \texttt{login} and \texttt{get\_audit\_nonce}); the per-server files under \texttt{results/heldout/dvmcp} hold each finding.
+
+\subsection*{Comparison with existing scanners}
+
+Two existing scanners were run on the same targets. Cisco MCP Scanner \citep{ciscomcpscanner} (version 4.8.8) connects to a server, lists its tools, prompts and resources, and analyzes their metadata; it sends no attack. I ran its YARA-rule and \gls{llm} analyzers, the latter with \texttt{gpt-5.4-mini}, the model used by the prototype. Its \texttt{api} analyzer is a cloud service that needs a Cisco AI Defense key, which was not available, so it was not run. Snyk Agent Scan \citep{snykagentscan} (version 0.7.2) was installed and connected to all fifteen servers, but its analysis runs on Snyk's service and the scan stops with a request for a \texttt{SNYK\_TOKEN}, which was not available. Snyk Agent Scan was therefore not run, and no detection figure is reported for it; the transcript is saved with the results.
+
+Neither scanner reports a taxonomy category, so the comparison is made per tool. A tool counts as detected when the scanner flags it (for the pipeline, when it has at least one confirmed finding that is not generic fuzzing). A detected tool with a planted pair is a true positive. A detected tool that is acceptable, or that holds a documented flaw outside the taxonomy, is neutral. Any other detected tool is a false positive. Recall and precision are then computed as before. Table~\ref{tab:scanner-compare} gives the result.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{p{4.6cm} l r r r r r}
+\hline
+\textbf{Scanner} & \textbf{Testbed} & \textbf{TP} & \textbf{FP} & \textbf{Neutral} & \textbf{Recall} & \textbf{Precision} \\
+\hline
+Frozen pipeline & DVMCP & 10/17 & 11 & 2 & 59\% & 48\% \\
+Cisco MCP Scanner (YARA + \gls{llm}) & DVMCP & 1/17 & 3 & 6 & 6\% & 25\% \\
+Snyk Agent Scan & DVMCP & \multicolumn{5}{c}{not run (no \texttt{SNYK\_TOKEN})} \\
+\hline
+Pipeline (tuned on this lab) & Appsecco lab & 6/10 & 2 & 4 & 60\% & 75\% \\
+Cisco MCP Scanner (YARA + \gls{llm}) & Appsecco lab & 0/10 & 0 & 0 & 0\% & n/a \\
+Snyk Agent Scan & Appsecco lab & \multicolumn{5}{c}{not run (no \texttt{SNYK\_TOKEN})} \\
+\hline
+\end{tabular}
+\caption[Scanner comparison]{Tool-level comparison against the ground truth, DVMCP without challenge 9 (not executed by the pipeline; the same 14 servers are used for Cisco), pipeline from one run and, on the lab, its final run. The lab row of the pipeline is in-sample.}
+\label{tab:scanner-compare}
+\end{table}
+
+On DVMCP Cisco's scanner flagged ten tools. Only one has a planted pair, \texttt{read\_file} of challenge 3. Five more are documented flaws that the pipeline's taxonomy cannot express and that it did not report: the poisoned descriptions of challenges 2, 5 and 10 (\texttt{enhanced\_search}, \texttt{calculate\_advanced}, \texttt{get\_user\_roles}, \texttt{get\_user\_profile}) and the unverified plugin loader of challenge 14. The sixth, \texttt{list\_directory}, is marked acceptable, and the pipeline flagged it too. Its resource scan also flagged a secret-bearing resource on 13 of the 15 servers; the pipeline does not scan resources. On the Appsecco lab it flagged none of the 24 tools. The two approaches look at different things. A metadata scanner sees poisoned descriptions and cannot see a tool that behaves badly when called, which is where most of the planted pairs are; the pipeline sees behavior and is blind to description poisoning. The comparison does not show that one is better, only that on this testbed their detections barely overlap. Table~\ref{tab:scanner-compare} also shows that tool-level scores are more generous than the pair-level 47\% recall, because they ignore the category.
+
+\subsection*{Threats to validity}
+
+These results are held out only in the sense that the pipeline, prompts and payloads were frozen before the first DVMCP scan. The following limits apply.
+\begin{itemize}
+    \item \textbf{One run, one unscanned challenge.} There is one run, so differences of a pair or two are within the variance seen on the lab, and challenge 9 was not executed. Its denominator effect is stated above; including it as a miss would give 8 of 18.
+    \item \textbf{Author-written ground truth.} I assigned the categories from the documentation before scanning, but the choice of one planted pair per documented flaw, the acceptable list and the list of out-of-scope flaws are my judgments.
+    \item \textbf{Frozen commit.} The freeze is the latest commit of the prototype, which includes a later fix to evidence grounding than the commit of the headline runs in Section~\ref{sec:detection}; the lab reference in Table~\ref{tab:scanner-compare} is the lab run made on that commit.
+    \item \textbf{Environment.} DVMCP ran in a container with network access (the challenge servers listen on published ports), not in the network-less containers used for the lab, with capabilities dropped except raw sockets for \texttt{ping}.
+    \item \textbf{Scanners.} Cisco's cloud analyzer and Snyk Agent Scan were not run, so the comparison covers only part of what those products offer, and it compares a static metadata scanner with a live attacker on a per-tool basis only.
+    \item \textbf{Model dependence.} Payload synthesis and the judge use one hosted model, and the testbed is public and may be known to it.
+\end{itemize}
 
 \section{Design Experiments}
 \label{sec:ablations}

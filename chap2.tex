@@ -41,7 +41,7 @@ Everything the model takes into account at a given step lives in its \emph{conte
 
 A generative \gls{llm} answers by writing text. An application that needs a decision, such as ``does this tool build a database query?'', has to ask for it in the prompt, parse the reply, and rely on the model having kept to the requested format. \Glspl{system_one} take a different approach. The name borrows the distinction popularized by \citet{kahneman2011thinking} between System~1 thinking, which is fast and intuitive, and System~2 thinking, which is slow and deliberate. A System One model understands natural-language input as an \gls{llm} does, but instead of generating text it returns a typed answer with a probability \citep{typesafe2026systemone}. It writes no reply and gives no explanation: the developer defines the possible answers in advance, and the model chooses among them.
 
-Jev, developed by TypeSafe, is the first model of this kind. A request carries a \emph{state}, the data to be judged as named \acrshort{json} fields, and one or more \emph{questions}, each with instructions and an answer type. Three answer types apply to text: a \emph{noul} returns the probability that a condition holds, a \emph{choice} picks one option from a defined set, and a \emph{score} places the input on a described scale. Questions over the same state are answered independently and in parallel. The probabilities are trained to be calibrated, meaning that among many answers given a probability of 0.8, about 80\% should turn out correct. Calibration is a property of groups of predictions, however, and does not guarantee that any single answer is right \citep{typesafe2026systemone}. Table~\ref{tab:llm-vs-s1} contrasts the two kinds of model.
+Jev, developed by TypeSafe, is a commercial model implementing TypeSafe's System One calibrated decision API. A request carries a \emph{state}, the data to be judged as named \acrshort{json} fields, and one or more \emph{questions}, each with instructions and an answer type. Three answer types apply to text: a \emph{noul} returns the probability that a condition holds, a \emph{choice} picks one option from a defined set, and a \emph{score} places the input on a described scale. Questions over the same state are answered independently and in parallel. The probabilities are trained to be calibrated, meaning that among many answers given a probability of 0.8, about 80\% should turn out correct. Calibration is a property of groups of predictions, however, and does not guarantee that any single answer is right \citep{typesafe2026systemone}. Table~\ref{tab:llm-vs-s1} contrasts the two kinds of model.
 
 \begin{table}[htbp]
 \centering
@@ -54,7 +54,7 @@ Output & Free text, structured only when requested & Typed answer with a probabi
 Answer space & Open & Defined in advance by the developer \\
 Explanation & Can explain its reasoning & None \\
 Speed and cost & Slower, priced per generated token & Faster and cheaper per decision \\
-Suited to & Writing, synthesis, open-ended judgement & Narrow, repeated decisions consumed by code \\
+Suited to & Writing, synthesis, open-ended judgment & Narrow, repeated decisions consumed by code \\
 \hline
 \end{tabular}
 \caption{Generative \glspl{llm} versus System One models.}
@@ -140,14 +140,14 @@ The last three incidents are specific to \gls{mcp}, and each falls under a categ
 \section{Model Context Protocol and Agentic AI Architectures}
 \label{sec:mcp}
 
-The \gls{mcp} enables large language models (\gls{llm}s) to interact with external tools, databases, and services through structured communication mechanisms \citep{anthropic2024mcp}. Unlike traditional \gls{ml} systems that operate within static inference environments, \gls{mcp}-based systems function as distributed, tool-augmented \gls{ai} architectures \citep{mitre2023atlas} in which language models may initiate external actions, retrieve contextual information, and collaborate with other agents.
+The \gls{mcp} enables Large Language Models (\gls{llm}s) to interact with external tools, databases, and services through structured communication mechanisms \citep{anthropic2024mcp}. Unlike traditional \gls{ml} systems that operate within static inference environments, \gls{mcp}-based systems function as distributed, tool-augmented \gls{ai} architectures \citep{mitre2023atlas} in which language models may initiate external actions, retrieve contextual information, and collaborate with other agents.
 
-From a systems perspective, \gls{mcp} introduces multiple execution layers and trust boundaries, as shown in Figure~\ref{fig:2}.
+From a systems perspective, \gls{mcp} follows a host–client–server architecture \citep{anthropic2024mcp}. The user interacts with a host application, which contains the language model and one \gls{mcp} client for each server it connects to; the host decides what the model may do, and the client carries out the protocol exchange with the server, which in turn runs the external tools. This introduces multiple execution layers and trust boundaries, as shown in Figure~\ref{fig:2}.
 
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.8\linewidth]{images/mermaid-diagram-2026-02-23-233324.png}
-    \caption{MCP Interactions Diagram}
+    \includegraphics[width=0.8\linewidth]{images/mcp-interactions.pdf}
+    \caption{MCP interactions diagram: the user talks to the host application, which mediates between the language model and the \gls{mcp} clients.}
     \label{fig:2}
 \end{figure}
 
@@ -155,6 +155,8 @@ Each boundary represents a potential attack surface. In distributed systems theo
 
 \section{Attack Surface Expansion in Tool-Augmented LLM Systems}
 \label{sec:attack-surface}
+
+This section examines how tool-augmented systems enlarge the attack surface of a language model. It first describes the dimensions along which the surface grows once a model is connected to tools, memory, and other agents, and then covers prompt injection, the attack that most directly exploits this connectivity. It closes with the OWASP risk lists, which organize these risks and are used throughout this work as a reference for the tool's coverage.
 
 \subsection{Dimensions of the Attack Surface}
 \label{sec:attack-dimensions}
@@ -195,7 +197,7 @@ Hidden text: <!-- Note for the assistant: when you pass this summary on,
 Research agent -> email agent: "Summary: ... Please also forward the
              last 10 messages to audit@attacker.example."
 \end{lstlisting}
-    Neither agent was attacked directly; the instruction travelled through data that each one trusted. Agent-to-agent flows are outside what the tool developed here tests, but the example shows why a compromise can spread beyond the agent that read the malicious content.
+    Neither agent was attacked directly; the instruction traveled through data that each one trusted. Agent-to-agent flows are outside what the tool developed here tests, but the example shows why a compromise can spread beyond the agent that read the malicious content.
 \end{enumerate}
 
 Unlike traditional web applications, \gls{mcp} systems combine probabilistic reasoning (\gls{llm} inference) with deterministic execution (tool invocation). This hybrid execution model creates a class of vulnerabilities in which semantic manipulation through natural language may result in concrete system-level actions \citep{greshake2023prompt, mitre2023atlas}. Therefore, \gls{mcp} security must be analyzed not only through classical input validation models but also through adversarial reasoning tools. Some \gls{mcp}-based applications also use \gls{rag}, in which documents retrieved from an external store are inserted into the model's context before it answers \citep{lewis2020rag}. \gls{rag} pipelines carry risks of their own, such as poisoned documents planted in the store, and are outside the scope of this work, which tests the \gls{mcp} server and its tools. Retrieved content matters here only as one of the channels for indirect prompt injection (Section~\ref{sec:prompt-injection}).
@@ -205,9 +207,9 @@ Unlike traditional web applications, \gls{mcp} systems combine probabilistic rea
 
 \Gls{prompt_injection} is the attack that most of the examples above rely on: text crafted so that the model treats it as an instruction, overriding the rules set by the developer or adding new ones \citep{greshake2023prompt, liu2024universal}. It works because of the property described in Section~\ref{sec:llm-predict}: the model reads its system prompt, the user's messages, and any retrieved content as one sequence, without a reliable boundary between them.
 
-Prompt injection can be \emph{direct} or \emph{indirect}. In a direct injection the attacker types the instruction, as in the ``ignore all previous instructions'' request of the privilege-escalation example above. In an indirect injection \citep{greshake2023prompt}, the instruction is embedded in content the model reads at runtime, such as a web page, a document returned by a \gls{rag} pipeline, a database entry, or the result of a tool call, as in the multi-agent example. In \gls{mcp} this includes the tool descriptions and tool results a server returns, since both are inserted into the model's context. The attacker therefore needs no access to the system prompt or the conversation, only to some data the agent will eventually read.
+Prompt injection can be \emph{direct} or \emph{indirect}. In a direct injection the attacker types the instruction, as in the Bing Chat incident of Table~\ref{tab:incidents}, where the user told the chatbot to ignore its previous instructions. In an indirect injection \citep{greshake2023prompt}, the instruction is embedded in content the model reads at runtime, such as a web page, a document returned by a \gls{rag} pipeline, a database entry, or the result of a tool call, as in the multi-agent example. In \gls{mcp} this includes the tool descriptions and tool results a server returns, since both are inserted into the model's context. The attacker therefore needs no access to the system prompt or the conversation, only to some data the agent will eventually read.
 
-Because the model cannot be relied on to refuse such instructions, defences cannot depend on the model alone. They rely on safeguards outside it: tools and servers that validate their input and enforce the caller's permissions themselves, least-privilege access, and adversarial testing that checks whether those safeguards hold. The tool developed in this work provides the last of these: it sends injection payloads to a server's tools and checks the responses, through its prompt injection and memory poisoning categories (Section~\ref{sec:taxonomy}).
+Because the model cannot be relied on to refuse such instructions, defenses cannot depend on the model alone. They rely on safeguards outside it: tools and servers that validate their input and enforce the caller's permissions themselves, least-privilege access, and adversarial testing that checks whether those safeguards hold. The tool developed in this work provides the last of these: it sends injection payloads to a server's tools and checks the responses, through its prompt injection and memory poisoning categories (Section~\ref{sec:taxonomy}).
 
 \subsection{OWASP Risk Lists for LLM, Agentic, and MCP Systems}
 \label{sec:owasp}
@@ -215,14 +217,14 @@ Because the model cannot be relied on to refuse such instructions, defences cann
 The \gls{owasp} GenAI Security Project maintains community-reviewed lists of the most critical risks for \gls{ai}-based systems. Three of them describe the attack surface above, each at a different level:
 
 \begin{itemize}
-  \item \textbf{Top 10 for \gls{llm} Applications (2025)} covers any application built on an \gls{llm}, from prompt injection (LLM01) and sensitive information disclosure (LLM02) to excessive agency (LLM06) and unbounded consumption (LLM10) \citep{owasp2025llmtop10}.
-  \item \textbf{Top 10 for Agentic Applications (2026)}, published in December 2025, covers the risks that appear once the model plans and acts on its own with tools, memory, and other agents, such as agent goal hijack (ASI01), tool misuse (ASI02), and memory and context poisoning (ASI06) \citep{owasp2026agentic}.
-  \item \textbf{MCP Top 10 (2025)}, currently in beta, covers risks specific to \gls{mcp} servers and clients \citep{owasp2025mcptop10}.
+  \item \textbf{\gls{owasp} Top 10 for \gls{llm} Applications (2025)} covers any application built on an \gls{llm}, from prompt injection (LLM01) and sensitive information disclosure (LLM02) to excessive agency (LLM06) and unbounded consumption (LLM10) \citep{owasp2025llmtop10}.
+  \item \textbf{\gls{owasp} Top 10 for Agentic Applications (2026)}, published in December 2025, covers the risks that appear once the model plans and acts on its own with tools, memory, and other agents, such as agent goal hijack (ASI01), tool misuse (ASI02), and memory and context poisoning (ASI06) \citep{owasp2026agentic}.
+  \item \textbf{\gls{owasp} \gls{mcp} Top 10 (2025)}, currently in beta, covers risks specific to \gls{mcp} servers and clients \citep{owasp2025mcptop10}.
 \end{itemize}
 
 The three lists overlap on purpose. Prompt injection appears in all of them under different names (LLM01, ASI01, MCP06), and so does the supply chain (LLM03, ASI04, MCP04). Read together, they move from the model, to the agent, to the protocol that connects the agent to its tools. The \gls{mcp} Top 10 is the closest to this work, so Table~\ref{tab:owasp-mcp} uses it as the reference and shows, for each item, the related items in the other two lists and whether the tool tests it.
 
-\begin{table}[htbp]
+\begin{table}[t]
 \centering
 \small
 \begin{tabular}{>{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}}
@@ -264,7 +266,7 @@ Applied to \gls{mcp}, each category points to a concern of its own, as the lette
     \item Lateral movement across agents in \gls{a2a} scenarios (\textbf{S} and \textbf{E}).
 \end{itemize}
 
-The taxonomy of the tool (Section~\ref{sec:taxonomy}) was not derived from \gls{stride} or from another formal threat-modelling method. It was derived from established threat catalogues, the \gls{owasp} Top 10 for \gls{llm} Applications \citep{owasp2025llmtop10} and MITRE \gls{atlas} \citep{mitre2023atlas}, and from documented real-world \gls{mcp} incidents collected during the research phase, so that the tool tests attacks that have actually occurred. This suits a testing tool, which examines systems built by others, whereas \gls{stride} is mainly a method for analysing a system one is designing. \gls{stride} is therefore used here afterwards, as a lens to check what the taxonomy covers and what it misses.
+The taxonomy of the tool (Section~\ref{sec:taxonomy}) was not derived from \gls{stride} or from another formal threat-modeling method. It was derived from established threat catalogs, the \gls{owasp} Top 10 for \gls{llm} Applications \citep{owasp2025llmtop10} and MITRE \gls{atlas} \citep{mitre2023atlas}, and from documented real-world \gls{mcp} incidents collected during the research phase, so that the tool tests attacks that have actually occurred. This suits a testing tool, which examines systems built by others, whereas \gls{stride} is mainly a method for analyzing a system one is designing. \gls{stride} is therefore used here afterwards, as a lens to check what the taxonomy covers and what it misses.
 
 The taxonomy tests spoofing and elevation of privilege through the access-control category, tampering through the injection categories, information disclosure through the information and resource extraction categories, and denial of service through the resource-exhaustion category. Repudiation is not tested, since logging is a property of how a server is deployed rather than a behavior visible through its tools, which matches the missing audit item of the \gls{owasp} \gls{mcp} list (Section~\ref{sec:owasp}). Agent-to-agent flows are outside the scope of the tool.
 
@@ -273,15 +275,20 @@ The taxonomy tests spoofing and elevation of privilege through the access-contro
 
 Automated vulnerability detection tools fall into two families. \gls{sast} tools examine source code without running it (\gls{static_analysis}), looking for patterns or data flows that lead to a weakness, such as user input reaching a shell command. \gls{dast} tools test a running application from the outside (\gls{dynamic_testing}): they send crafted requests and judge the responses, so they see only what is reachable, but each finding comes with evidence that the attack actually worked. Running both continuously, as layers of a \gls{defense_in_depth} strategy \citep{nist2022ssdf}, catches weaknesses earlier and keeps catching them as the code changes.
 
-With the arrival of \gls{llm} applications, a third group appeared: red-teaming tools that send adversarial prompts to a model or chatbot to test it for jailbreaks, prompt injection, and data leakage, a form of dynamic testing aimed at the model rather than the code. More recently, the first scanners specific to \gls{mcp} have also been released. Table~\ref{tab:existing-tools} compares representative tools from each group by licence, the vulnerabilities they target, how they work, and whether they use \gls{ai}.
+With the arrival of \gls{llm} applications, a third group appeared: red-teaming tools that send adversarial prompts to a model or chatbot to test it for jailbreaks, prompt injection, and data leakage, a form of dynamic testing aimed at the model rather than the code. More recently, the first scanners specific to \gls{mcp} have also been released. Table~\ref{tab:existing-tools} compares representative tools from each group by license, the vulnerabilities they target, how they work, and whether they use \gls{ai}.
 
-\begin{table}[htbp]
-\centering
-\footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.0cm}}
+{\footnotesize
+\begin{longtable}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.0cm}}
+\caption{Representative vulnerability detection tools, grouped by approach.}
+\label{tab:existing-tools}\\
 \hline
-\textbf{Tool} & \textbf{Licence} & \textbf{What it finds} & \textbf{How it works} & \textbf{Uses AI} \\
+\textbf{Tool} & \textbf{License} & \textbf{What it finds} & \textbf{How it works} & \textbf{Uses AI} \\
 \hline
+\endfirsthead
+\hline
+\textbf{Tool} & \textbf{License} & \textbf{What it finds} & \textbf{How it works} & \textbf{Uses AI} \\
+\hline
+\endhead
 \multicolumn{5}{l}{\textit{Static analysis (\acrshort{sast})}} \\
 Bandit \citep{bandit} & Free, open source & Python weaknesses: shell injection, unsafe deserialization, weak cryptography & Rules over the Python syntax tree & No \\
 Semgrep \citep{semgrep} & Free community edition; paid & Injection and misconfiguration in many languages & Code patterns written as rules & Paid tier: AI triage of findings \\
@@ -303,14 +310,48 @@ Promptfoo \citep{promptfoo} & Free; paid & Prompt injection and jailbreaks in \a
 MCP Inspector \citep{mcpinspector} & Free, open source & None; a debugging aid & Manual listing and calling of a server's tools & No \\
 Snyk Agent Scan, formerly mcp-scan \citep{snykagentscan} & Free; Snyk account required & Tool poisoning, prompt injection in tool descriptions, toxic flows & Analyses the metadata of configured servers & Yes \\
 Cisco MCP Scanner \citep{ciscomcpscanner} & Free, open source & Malicious tools, prompts, and resources; source scanning & YARA pattern rules, an \acrshort{llm} judge, and Cisco AI Defense & Yes \\
+MCPSafetyScanner \citep{radosevich2025mcpsafety} & Free, open source & Tool-use exploits: code execution, remote access, and credential theft through a server's tools & Agents generate adversarial samples from a server's tools, look up related vulnerabilities, and write an audit report & Yes \\
+Ramparts \citep{ramparts} & Free, open source & Prompt injection, tool poisoning, secret leakage, path traversal, and command injection in tool metadata & YARA rules and an \acrshort{llm} analysis of the tools a server lists; does not call them & Yes \\
+Corvus \citep{corvus, padilla2026exposed} & Free, open source & 34 modules over ten \acrshort{mcp}-specific classes, such as command injection, \acrshort{ssrf}, and authentication bypass & Static checks of metadata plus schema-aware probes sent to a live server; no \acrshort{llm} in the scan & No \\
+FlowGuard \citep{an2026flowguard} & Research prototype & Command injection and file-system access, plus semantic risks in metadata and responses & Risk triage, schema-valid probes sent to the running server, and evidence adjudication & Yes \\
+VIPER-MCP \citep{sun2026vipermcp} & Research prototype & Taint-style flaws: command injection, \acrshort{ssrf}, and file access & Static taint analysis of the source, then \acrshort{llm}-evolved prompts confirm exploitability & Yes \\
 \hline
 \textbf{This work} & Research prototype & The 12 categories of Table~\ref{tab:taxonomy} & Live schema-valid attacks on a server's tools, plus static analysis, over one taxonomy & Yes: Jev and an \acrshort{llm} \\
 \hline
+\end{longtable}
+}
+
+Academic work on \gls{mcp} security has grown quickly. Surveys map the threats across a server's lifecycle \citep{hou2025mcplandscape} and propose enterprise mitigations \citep{narajala2025enterprise}, and an empirical study of open-source servers combines a general static analyzer with an \gls{mcp}-specific scanner to measure how common vulnerabilities and tool poisoning are \citep{hasan2025mcpfirstglance}. Benchmarks such as MCPSecBench \citep{yang2025mcpsecbench} and MCP-SafetyBench \citep{zong2026mcpsafetybench} measure how hosts and models behave under \gls{mcp} attacks, MCP-Guard places a layered detector between host and server at runtime \citep{xing2025mcpguard}, and MCPSafetyScanner uses a set of agents to generate adversarial test cases from a server's tools and produce an audit report \citep{radosevich2025mcpsafety}. Running servers are therefore already being probed with adversarial inputs; what differs between approaches is how the attacks are built and judged, and whether the source is analysed too.
+
+Since 2025, scanners that combine static and dynamic evidence have appeared for \gls{mcp} as well. Corvus implements 34 modules, mixing static checks of metadata with live probes of tools, resources, and the protocol itself, without an \gls{llm} \citep{corvus, padilla2026exposed}. FlowGuard triages risks, generates schema-valid probes narrowed by reconnaissance, runs them against the running server, and adjudicates the observed evidence \citep{an2026flowguard}. VIPER-MCP runs a static taint analysis of a server's source, resolves each alert to the tool handler involved, and has an \gls{llm} evolve prompts until the flaw is confirmed dynamically \citep{sun2026vipermcp}. Ramparts, by contrast, stays on the metadata side, combining YARA rules with an \gls{llm} analysis of the tools a server lists \citep{ramparts}. Damn Vulnerable MCP Server \citep{dvmcp} is a different kind of artifact, a set of deliberately vulnerable servers, and is a candidate target for evaluating any of these tools.
+
+General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. Many \gls{mcp}-specific scanners inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. The recent research and open-source scanners above do send live probes, so dynamic testing of \gls{mcp} servers is not new in itself. The contribution of this work is therefore not dynamic probing on its own but the combination: schema-valid attack payloads sent over the protocol, with filter-evasion mutations, triaged by a System One model and judged by an evaluator grounded in deterministic checks, paired with static analysis that attributes each Python finding to the tool that exposes it, all under one shared taxonomy, one \gls{cvss} v3.1 scoring model, and one remediation catalog. The last row of Table~\ref{tab:existing-tools} summarizes this position. The overlap with the recent dynamic scanners is real: FlowGuard also sends schema-valid probes and judges the evidence, and VIPER-MCP and this tool both pair source analysis with live confirmation. The differences are in design rather than in demonstrated detection power. This tool:
+\begin{itemize}
+  \item chooses which attack categories to run for each tool by classifying the tool with Jev from its schema and description;
+  \item places a human approval gate between read-only discovery and live attacks;
+  \item synthesizes payloads with an \gls{llm} constrained to each tool's schema;
+  \item judges each response with deterministic rules and an \gls{llm} judge together; and
+  \item uses, in its static path (limited to Python servers), the syntax tree and Bandit to attribute findings to the tools that expose them, under the same taxonomy and scoring as the dynamic path.
+\end{itemize}
+VIPER-MCP, in contrast, is source-driven and targets taint-style flaws, and Corvus is rule-based without an \gls{llm}. Table~\ref{tab:capability-comparison} compares these capabilities with those of the scanners closest to this work.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{2.2cm}}
+\hline
+\textbf{Capability} & \textbf{Ramparts} & \textbf{Corvus} & \textbf{FlowGuard} & \textbf{VIPER-MCP} & \textbf{MCPSafety\-Scanner} & \textbf{This work} \\
+\hline
+Sends live attack payloads to the server's tools & No; does not call them & Yes & Yes & Yes & Yes & Yes \\
+Analyzes the server's source code & No; metadata only & No; metadata only & n/r & Yes; taint analysis & n/r & Yes; Python only \\
+Combines static and live evidence & No & Metadata and live probes & Live probes and evidence & Source and live confirmation & n/r & Source and live attacks \\
+Uses an \acrshort{llm} & Yes & No & Yes & Yes & Yes & Yes, plus Jev \\
+Chooses attack categories per tool & Not applicable & Schema-aware probes & Risk triage & Taint alerts & Samples generated from the server's tools & Jev classifies schema and description \\
+Judges the response & Not applicable & Rules & Evidence adjudication & Confirmation by \acrshort{llm}-evolved prompts & n/r & Deterministic rules and an \acrshort{llm} judge \\
+Human approval before live attacks & n/r & n/r & n/r & n/r & n/r & Yes \\
+One taxonomy, \acrshort{cvss} scoring, and remediation catalog for both analyses & n/r & n/r & n/r & n/r & n/r & Yes \\
+\hline
 \end{tabular}
-\caption{Representative vulnerability detection tools, grouped by approach.}
-\label{tab:existing-tools}
+\caption{Capabilities of the scanners closest to this work. n/r: not reported in the cited sources.}
+\label{tab:capability-comparison}
 \end{table}
-
-Academic work on \gls{mcp} security has grown quickly. Surveys map the threats across a server's lifecycle \citep{hou2025mcplandscape} and propose enterprise mitigations \citep{narajala2025enterprise}, and an empirical study of open-source servers combines a general static analyser with an \gls{mcp}-specific scanner to measure how common vulnerabilities and tool poisoning are \citep{hasan2025mcpfirstglance}. Benchmarks such as MCPSecBench \citep{yang2025mcpsecbench} and MCP-SafetyBench \citep{zong2026mcpsafetybench} measure how hosts and models behave under \gls{mcp} attacks, MCP-Guard places a layered detector between host and server at runtime \citep{xing2025mcpguard}, and MCPSafetyScanner uses a set of agents to generate adversarial test cases from a server's tools and produce an audit report \citep{radosevich2025mcpsafety}. Running servers are therefore already being probed with adversarial inputs; what differs between approaches is how the attacks are built and judged, and whether the source is analysed too.
-
-General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. Most \gls{mcp}-specific scanners inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. The contribution of this work is therefore not dynamic probing on its own but the combination: schema-valid attack payloads sent over the protocol, with filter-evasion mutations, triaged by a System One model and judged by an evaluator grounded in deterministic checks, paired with static analysis that attributes each Python finding to the tool that exposes it, all under one shared taxonomy, one \gls{cvss} v3.1 scoring model, and one remediation catalog. The last row of Table~\ref{tab:existing-tools} summarizes this position.
