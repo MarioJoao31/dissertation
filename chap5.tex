@@ -274,7 +274,16 @@ These results are held out only in the sense that the pipeline, prompts and payl
 \section{Design Experiments}
 \label{sec:ablations}
 
-The configuration above is the result of measured comparisons, each changing one thing. Table~\ref{tab:lab-iterations} summarizes the three lab iterations and the final run, which repeats the second iteration's configuration on the final code.
+The tool was not configured in one step. It was improved over a series of iterations, and each one was measured on the Appsecco lab before the next began. In every iteration we looked at why vulnerabilities were missed or wrongly reported, changed one thing, and ran the lab again to see whether the change helped. Most of the changes concern the classifier, because it decides which attacks each tool receives and so sets a limit on how much the tool can find.
+
+Table~\ref{tab:lab-iterations} summarizes the three iterations and the final run:
+\begin{itemize}
+    \item \textbf{Iteration 1} is the baseline, with the classifier as first built.
+    \item \textbf{Iteration 2} fine-tunes the classifier: it corrects the category descriptions, adds a category for what tools return, and relaxes the question asked of Jev.
+    \item \textbf{Iteration 3} keeps the code of iteration 2 and tests a wider setting, with a lower threshold and two categories per tool. It turned out worse.
+    \item \textbf{The final run} repeats the setting of iteration 2 on the final code, to confirm the result.
+\end{itemize}
+The numbers in brackets are the classifier's threshold and the maximum number of categories per tool. ``Found'' is the number of planted vulnerabilities found, as the mean of the two runs; ``Obs. recall'' is the recall when the vulnerabilities that need internet access are left out; ``Routing'' is the share of planted vulnerabilities for which the classifier chose the right attack category; and ``Tokens/TP'' is the number of \gls{llm} tokens spent per true positive. Because the lab guided these changes, its results are not a held-out measurement; Section~\ref{sec:heldout} repeats the measurement on a testbed that played no part in them.
 
 \begin{table}[htbp]
 \centering
@@ -289,7 +298,7 @@ The configuration above is the result of measured comparisons, each changing one
 Final run, \texttt{dev} code (0.6 / 1) & 6/10 & 100\% & 67\% & 100\% & 47k \\
 \hline
 \end{tabular}
-\caption[Lab iterations]{Lab iterations and the final run, two runs each; found is the mean over the runs. Threshold / categories per tool in brackets. Routing is routing recall.}
+\caption[Lab iterations]{Iterative improvement of the classifier on the lab: three iterations and the final run, two runs each; found is the mean over the runs. Threshold / categories per tool in brackets. Routing is routing recall.}
 \label{tab:lab-iterations}
 \end{table}
 
