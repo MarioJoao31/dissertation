@@ -143,6 +143,48 @@ def mcp_interactions():
     return svg(720, 690, b, n)
 
 
+def owasp_mapping():
+    n = "owasp-mapping"
+    mcp = [("MCP01", "Token mismanagement & secrets", "LLM02 · ASI03", 0, 0),
+           ("MCP02", "Privilege escalation (scope creep)", "LLM06 · ASI03", 1, 1),
+           ("MCP03", "Tool poisoning", "ASI04 · not tested", None, 2),
+           ("MCP04", "Supply chain & dependency tampering", "LLM03 · ASI04 · not tested", None, 3),
+           ("MCP05", "Command injection & execution", "LLM05 · ASI05", 2, 4),
+           ("MCP06", "Prompt injection (contextual)", "LLM01 · ASI01", 3, 5),
+           ("MCP07", "Insufficient auth & authorization", "ASI03", 1, 6),
+           ("MCP08", "Lack of audit & telemetry", "no related item · not tested", None, 7),
+           ("MCP09", "Shadow MCP servers", "no related item · not tested", None, 8),
+           ("MCP10", "Context injection & over-sharing", "LLM02 · ASI06", (4, 5), 9)]
+    # right column: (y, h, badge, title, lines)
+    right = [(60, 48, "TAX", "Information Extraction", ()),
+             (225, 48, "TAX", "Auth & Access Control", ()),
+             (306, 64, "TAX", "Injection categories", ("Command · SQL injection", "Path traversal · Deserialization")),
+             (392, 48, "TAX", "Jailbreak / Prompt Injection", ()),
+             (470, 48, "TAX", "Resource Extraction", ()),
+             (530, 48, "TAX", "Memory & Persistence Poisoning", ())]
+    b = group(20, 40, 370, 610, "OWASP MCP Top 10 and related LLM / Agentic items")
+    b += group(500, 40, 360, 540, "Taxonomy of the tool (Section 3.4)")
+    b += group(500, 596, 360, 96, "Beyond the MCP list", dashed=True)
+    for y, h, badge, title, lines in right:
+        b += box(520, y, 320, h, badge, title, list(lines), "module")
+    b += box(520, 616, 110, 64, "TAX", "SSRF", ["no MCP item"], "module")
+    b += box(640, 616, 200, 64, "TAX", "DoS / Resource Exhaustion", ["LLM10"], "module")
+    for code, title, rel, targets, i in mcp:
+        y = 60 + i * 58
+        kind = "opt" if targets is None else "focal"
+        b += box(40, y, 330, 48, code, title, [rel], kind)
+        if targets is None:
+            continue
+        for t in (targets if isinstance(targets, tuple) else (targets,)):
+            ry, rh = right[t][0], right[t][1]
+            yc, rc = y + 24, ry + rh / 2
+            b += edge(f"M 370,{yc} C 445,{yc} 445,{rc} 520,{rc}", n, "g",
+                      "partial" if code == "MCP02" else None, 445, (yc + rc) / 2)
+    b += (f'<text x="20" y="676" fill="{MUTED}" font-size="9" {MONO}>Solid: tested by the tool.</text>'
+          f'<text x="20" y="690" fill="{MUTED}" font-size="9" {MONO}>Dashed: not tested (build, deployment, or client-side concerns).</text>')
+    return svg(880, 720, b, n)
+
+
 if __name__ == "__main__":
     for name, fn in (("tech-stack", tech_stack), ("deploy-containers", deploy),
                      ("mcp-interactions", mcp_interactions)):

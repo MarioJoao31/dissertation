@@ -1,11 +1,27 @@
 \documentclass[a4paper,12pt,twoside]{book}
 \usepackage{longtable}
 \usepackage{float}
+\usepackage{afterpage}
 \usepackage{mei/mei}
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric}
 % Landscape pages: a real landscape page size, so the running header and page number turn with the figure.
-\newenvironment{landscapepage}{\clearpage\global\pdfpagewidth=297mm\global\pdfpageheight=210mm\newgeometry{left=25mm,top=25mm,textwidth=247mm,textheight=160mm}}{\clearpage\restoregeometry\global\pdfpagewidth=210mm\global\pdfpageheight=297mm}
+\makeatletter
+\newenvironment{landscapepage}{%
+  \clearpage
+  \edef\lp@pw{\the\pdfpagewidth}\edef\lp@ph{\the\pdfpageheight}%
+  \edef\lp@tw{\the\textwidth}\edef\lp@cw{\the\columnwidth}\edef\lp@th{\the\textheight}%
+  \edef\lp@os{\the\oddsidemargin}\edef\lp@es{\the\evensidemargin}%
+  \global\pdfpagewidth=297mm \global\pdfpageheight=210mm
+  \global\textwidth=247mm \global\columnwidth=247mm \global\linewidth=247mm \global\hsize=247mm
+  \global\oddsidemargin=\dimexpr25mm-1in\relax \global\evensidemargin=\dimexpr25mm-1in\relax
+  \global\textheight=160mm \global\vsize=160mm \global\@colht=160mm \global\@colroom=160mm}%
+{\clearpage
+  \global\pdfpagewidth=\lp@pw \global\pdfpageheight=\lp@ph
+  \global\textwidth=\lp@tw \global\columnwidth=\lp@cw \global\linewidth=\lp@cw \global\hsize=\lp@cw
+  \global\oddsidemargin=\lp@os \global\evensidemargin=\lp@es
+  \global\textheight=\lp@th \global\vsize=\lp@th \global\@colht=\lp@th \global\@colroom=\lp@th}
+\makeatother
 \definecolor{accent}{HTML}{00C83C}
 \definecolor{accentdark}{HTML}{009A2E}
 \lstdefinestyle{attack}{float=false, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, frame=single, frameround=ffff, rulecolor=\color{accentdark}, backgroundcolor=\color{accent!6}, xleftmargin=0.5em, xrightmargin=0.5em, aboveskip=0.6em, belowskip=0.6em}
@@ -24,6 +40,8 @@ Implementations}
 \date{\today}
 
 
+% Ragged bottoms: free space stays at the end of a page instead of stretching the gaps between headings and paragraphs.
+\raggedbottom
 \pagenumbering{roman}
 %% Caso tenham mais que um orientador, colocar
 %% \orientador{Nome professor \AND Nome professor}

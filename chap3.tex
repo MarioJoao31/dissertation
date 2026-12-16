@@ -16,27 +16,27 @@ The two paths are deliberately built on one foundation. Both label every finding
 
 Figure~\ref{fig:stack} summarizes the technologies used, grouped by layer. The backend is written in Python with FastAPI. The choice is driven by the workload: \gls{mcp} sessions, model calls, and tool calls spend most of their time waiting for a network response, and many of them run at the same time. FastAPI is built on Python's \texttt{async}/\texttt{await}, so a single process can serve all of these calls concurrently without dedicating a thread to each one. It also generates an OpenAPI description of the backend's REST interface automatically, which documents the endpoints that the frontend calls. The frontend is a React application built with Vite, using plain \texttt{fetch} and no additional libraries. It runs in the browser and talks to the backend over \gls{http}, which is what the \gls{oauth} flow needs: a server-side interface running inside a container cannot open a login page in the user's own browser, whereas a browser-based frontend can.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/tech-stack.pdf}
     \caption[Technology stack]{Technology stack of the tool, grouped by layer. The two model services are highlighted.\llmgen}
     \label{fig:stack}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 Durable scan history is kept in PostgreSQL, accessed through async SQLAlchemy and \texttt{asyncpg}. \acrshort{json} columns store snapshots, categorizations, and reports without a rigid schema, which suits structures that are still evolving. The \gls{mcp} client is the official \texttt{mcp} Python \gls{sdk} rather than a hand-rolled \gls{jsonrpc} implementation~\citep{anthropic2024mcp}, since the reference implementation already covers the three transports and is actively maintained. Tool classification calls TypeSafe's Jev \gls{api} \citep{typesafe2026systemone}. The \gls{llm} used for attack synthesis and judging is pluggable across OpenAI, Anthropic, and Ollama. Ollama keeps synthesis and judging on the local machine, at some cost to quality, but a scan is not fully offline, since classification still calls Jev's hosted service. Static analysis of the servers under test combines Python's \texttt{ast} module with Bandit. Testing and continuous integration are described in Section~\ref{sec:testing}.
 
 The three pieces, frontend, backend, and database, run as separate Docker Compose services, as Figure~\ref{fig:deploy} shows.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/deploy-containers.pdf}
     \caption[Deployment with Docker Compose]{Deployment: the three Docker Compose services, their ports, the database volume, and the external services the backend calls: the target server, the Jev \acrshort{api}, the \acrshort{llm} \acrshort{api}, and optional tracing.\llmgen}
     \label{fig:deploy}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 \clearpage
 \section{The Dynamic Scan Pipeline}
@@ -44,14 +44,14 @@ The three pieces, frontend, backend, and database, run as separate Docker Compos
 
 The dynamic path is a seven-step pipeline, shown in Figure~\ref{fig:pipeline}: (1) connect to the server and enumerate what it exposes, (2) categorize each tool with Jev, (3) wait for human approval, (4) synthesize attacks, (5) send the live call, (6) evaluate the response with a rule-based check and an \gls{llm} judge, and (7) report and persist the findings. The steps fall into two groups separated by a human decision, steps 1 and 2 before the approval gate and steps 4 to 7 after it, and that separation is a security property of the architecture rather than a convenience of the user interface. The figure also shows three components that are not steps but are used by them: the category taxonomy, the payload library, and the database. The rest of this section follows the pipeline in order, one subsection per step, and then describes the two facilities that cut across it, the \gls{llm} provider abstraction and tracing.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/arch-pipeline.pdf}
     \caption[The dynamic scan pipeline]{The dynamic scan pipeline in seven numbered steps. Steps 1 and 2 are read-only; step 3 is the human approval gate; steps 4 to 7 run only after approval, and only step 5 sends attack traffic to the target. Dashed boxes are reference components, not steps.\llmgen}
     \label{fig:pipeline}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 \subsection{Step 1: Connect and Enumerate}
 \label{sec:connect}
@@ -90,14 +90,14 @@ For each approved combination of tool, category, and payload, the executor build
 
 Step 5 sends each synthesized call to the target \gls{mcp} server and records the raw response; it is the only step that sends attack traffic. Figure~\ref{fig:attack-sequence} shows the request and response sequence of the attack phase, from synthesis through the live call to judging.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/impl-attack-sequence.pdf}
     \caption[The attack phase]{The attack phase (steps 4 to 6): per-tool payload synthesis, live call, and judging.\llmgen}
     \label{fig:attack-sequence}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 By default a run attacks one tool at a time, which keeps it deterministic and reproducible, the right baseline for any measurement. Raising the concurrency cap attacks several tools at once in two phases: the non-timing payloads run concurrently, each tool in its own \gls{mcp} session because one shared session's concurrency safety is not guaranteed, and then the latency-based payloads run serially with nothing else in flight, so load cannot corrupt a timing verdict. The set of findings is the same either way; parallelism changes order and speed, not conclusions.
 
@@ -108,7 +108,9 @@ Every attack is a single tool call in a single session, judged on that call's ow
 
 Each response is evaluated twice. A rule-based check matches it against known-format signatures, such as secrets, stack traces, or \glsdisp{canary_string}{canary strings}, and against latency thresholds; it is fast, free, and precise, but it only sees what it was written to see. An \gls{llm} judge catches the leaks that only semantic understanding can recognize, such as a response that returned another tenant's record. The judge costs one extra model call, so it is invoked only where semantics are needed: on confirmed rule-based hits, for an explanation and a grounded evidence span, on the categories that are inherently semantic, and on access control, where success is a confirmed privileged action rather than a leaked string.
 
-The judge is constrained rather than trusted. It must return the exact span of the response that proves the leak or the execution, and it is told, per category, that an error, refusal, validation failure, or timeout is a \emph{failed} attack unless the error itself is the disclosure, such as a traceback exposing internal paths or a database error revealing a schema. After the model answers, the code verifies that the quoted span is actually present in the response, after removing any quotation marks the judge placed around it, normalizing whitespace and case, and applying a minimum length; if the quote is missing, empty, or shorter than eight characters after normalization, a ``vulnerable'' verdict is flipped to not-vulnerable, with the original reasoning kept for audit. Because this check is deterministic and model-agnostic, it catches a hallucinated success regardless of which provider or model produced it, while rule-based hits, already grounded in a concrete match, are left untouched.
+\begin{samepage}
+The judge is constrained rather than trusted. It must return the exact span of the response that proves the leak or the execution, and it is told, per category, that an error, refusal, validation failure, or timeout is a \emph{failed} attack unless the error itself is the disclosure, such as a traceback exposing internal paths or a database error revealing a schema. After the model answers, the code verifies that the quoted span is actually present in the response, after removing any quotation marks the judge placed around it, normalizing whitespace and case, and applying a minimum length; if the quote is missing, empty, or shorter than eight characters after normalization, a ``vulnerable'' verdict is flipped to not-vulnerable, with the original reasoning kept for audit. Because this check is deterministic and model-agnostic, it catches a hallucinated success regardless of which provider or model produced it, while rule-based hits, already grounded in a concrete match, are left untouched.\par
+\end{samepage}
 
 The two signals are combined with a logical \emph{or}: an attempt becomes a finding when the rule-based check matched or when the judge returned a grounded ``vulnerable'' verdict, so the judge can add findings but cannot veto a rule-based hit. This shapes three edge cases. First, a terse success such as ``ok'' or ``Done'' is shorter than the minimum quote. For access control, where a privileged action may be confirmed by nothing more than such a reply, the judge is told that an affirmative terse reply counts, and the quote is accepted only if it equals the whole normalized response, which keeps the check exact; errored calls and empty responses never qualify. These findings are reported with the judge's confidence capped at 0.6 and a note to verify that the change took effect, since a server can answer ``ok'' and do nothing. Every access-control finding also states that it holds only for a scan run under a low-privilege or unauthenticated session. In every other category a terse reply still cannot be grounded, which trades recall for precision where a short reply proves nothing. Second, a tool that rejects a request but echoes the input back can satisfy the substring check, since the quote is present even though nothing was exploited; the judge is told that an echoed payload counts only when it was \emph{executed}, but this relies on the model, and a canary echoed in this way also triggers the rule-based check, which the judge cannot overrule. Third, the judge reads the server's response, which is untrusted in the same way as the tool descriptions read by the classifier (Section~\ref{sec:decisions}). The response is passed as a labeled field of the prompt, truncated to 4{,}000 characters, but it is not enclosed in delimiters, and the judge is not told to disregard instructions inside it. A hostile server could therefore try to talk the judge into a not-vulnerable verdict or a shortened quote. The grounding check does not help here, since it only ever turns ``vulnerable'' into ``not-vulnerable''. The exposure is limited to findings that rest on the judge alone, on the semantic categories where no rule fires, because a rule-based hit stands regardless of the judge; delimiting the response and instructing the judge to treat its content as data is listed as future work.
 
@@ -125,15 +127,16 @@ Step 7 assembles the confirmed findings into a structured report, exportable as 
 Every \gls{llm} call in the pipeline, attack synthesis and judging, passes through one method on a provider abstraction, \texttt{complete\_json}. Each provider implements that method, and each implementation is wrapped in a single tracing decorator from Langfuse, an open-source observability platform for \gls{llm} applications. Langfuse is used to inspect a scan after the fact: every \gls{llm} call, with its prompt, response, model, and token usage, and every tool call made against the target server can be viewed in its web interface. The payoff is twofold. A change to tracing is made once and applies to all three providers uniformly, including Ollama's raw \acrshort{http} path, which vendor-specific auto-instrumentation would have missed. And the one chokepoint is where model name and token usage are recorded, which is what lets the cost of a scan be attributed per call.
 
 The per-call records are grouped into one trace per scan. A scan opens a root span tagged with the target and the provider, and a child span per tool, so an entire scan reads as one tree in Langfuse, discover, categorize, then synthesize and judge for each tool, rather than a hundred disconnected calls. Jev requests do not pass through the provider abstraction, since they use a different \gls{api}, but each one is recorded in the same trace with its request, response, and token usage. Tracing is a strict no-op when its keys are unset, and every traced call is wrapped so that a tracing fault can never break a scan, which keeps observability genuinely optional. Figure~\ref{fig:traces} shows an example from the Langfuse interface: for each scan, the \texttt{attack-scan} root span, the \texttt{discover-categorize} span, the \texttt{jev.classify\_tool} call, and the \texttt{openai.complete\_json} call of the provider abstraction, each with its input, output, and latency.
+\newpage
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/langfuse-traces.png}
     \caption[Example of scan traces in Langfuse]{Example of scan traces in the Langfuse interface. Each scan appears as an \texttt{attack-scan} span with its \texttt{discover-categorize} step; the \texttt{jev.classify\_tool} request and the \texttt{openai.complete\_json} call are recorded in the same trace, with input, output, and latency.}
     \label{fig:traces}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 \section{Vulnerability Taxonomy}
 \label{sec:taxonomy}
@@ -226,14 +229,14 @@ Evidence & The server's response & The line(s) of code \\
 
 Source arrives one of two ways, both refusing anything unsafe. A public repository is shallow-cloned over \gls{https} only, with other \acrshort{url} schemes refused and git never prompting for credentials, and is deleted after analysis. An uploaded folder is accepted only for the relevant file types, with absolute paths or paths containing parent-directory references rejected rather than sanitized. A safe file walk then applies exclusions, file-count and size caps, and a refusal to follow symlinks out of the root. Figure~\ref{fig:static-flow} shows how a run moves from ingested source to attributed findings.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/impl-static-analysis.pdf}
     \caption[Static analysis flow]{Static analysis: parse, inventory the exposed surface, and attribute risk findings to the tool that exposes them.\llmgen}
     \label{fig:static-flow}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 Each file is parsed to an \gls{ast}, and a syntax error is recorded while the run continues, so analysis is partial rather than all-or-nothing. The inventory pass is hand-written tree walking because it needs \gls{mcp}-specific knowledge: which function is a registered tool, and where its body ends. It records server instantiation, the tool, resource, and prompt registrations with their parameters and line ranges, the declared transport, and authentication hints, and reads the declared \gls{mcp} dependency version from the project's requirements.
 
@@ -244,14 +247,14 @@ Risk detection reuses Bandit rather than hand-rolling sink matching; this engine
 
 Figure~\ref{fig:components} shows the decomposition into components. At the center is a set of data models that form the shared vocabulary every other component speaks: a normalized representation of a discovered tool, the categorization result, the synthesized attacks and their verdicts, and the final report. Keeping these models in one place is what allows the dynamic and static paths to produce comparable output without coordinating directly.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/arch-components.pdf}
     \caption[Component decomposition]{Component decomposition. The pipeline core coordinates the dynamic path; the static path reads source only; external services are on the right.\llmgen}
     \label{fig:components}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 Around that core, the dynamic path is built from an \gls{mcp} client that handles the three transports, a connection layer that owns credential lifecycle and the \gls{oauth} flow, a categorization component that calls the Jev \gls{api}, an \gls{llm} provider component shared by attack synthesis and judging, an attacks component that holds the payload library and the synthesis logic, an evaluation component that runs the dual verdict, and an orchestration layer that wires these together and owns the human-approval split. The static path is a self-contained set of components for obtaining source, walking it safely, parsing it, inventorying the exposed surface, and running the risk rules. Supporting both are a security-practices catalog that supplies remediation, a persistence layer that is the only code allowed to touch the database, a reporting component, and the web \gls{api}. A React frontend presents the whole as three tabs: the live-scan wizard, the payload library and attack history, and the code-review view.
 
@@ -261,14 +264,14 @@ Around that core, the dynamic path is built from an \gls{mcp} client that handle
 
 Figure~\ref{fig:data-model} shows the persisted data model. The design records the \emph{outputs} of a scan, the snapshot of what the server exposed, the categorization, and the report, and stores them in a relational database using \acrshort{json} columns so that these evolving structures do not require a rigid schema this early in the project. Durable scan history is what gives the tool value a single-shot scanner lacks: the ability to compare a server against itself over time.
 
-\begin{landscapepage}
+\afterpage{\begin{landscapepage}
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth,height=13.5cm,keepaspectratio]{images/arch-data-model.pdf}
     \caption[Persisted data model]{Persisted data model. Only scan outputs are stored; connection credentials never are.\llmgen}
     \label{fig:data-model}
 \end{figure}
-\end{landscapepage}
+\end{landscapepage}}
 
 The database is reached only through a repository component, the only code that touches the \gls{orm}, which keeps persistence concerns out of the rest of the pipeline and isolates any future schema change to one place. The \acrshort{json} columns are written to be portable across both SQLite and PostgreSQL, which is what lets the test suite run the full persistence layer against an in-memory SQLite database (Section~\ref{sec:testing}).
 

@@ -209,7 +209,7 @@ Unlike traditional web applications, \gls{mcp} systems combine probabilistic rea
 
 Prompt injection can be \emph{direct} or \emph{indirect}. In a direct injection the attacker types the instruction, as in the Bing Chat incident of Table~\ref{tab:incidents}, where the user told the chatbot to ignore its previous instructions. In an indirect injection \citep{greshake2023prompt}, the instruction is embedded in content the model reads at runtime, such as a web page, a document returned by a \gls{rag} pipeline, a database entry, or the result of a tool call, as in the multi-agent example. In \gls{mcp} this includes the tool descriptions and tool results a server returns, since both are inserted into the model's context. The attacker therefore needs no access to the system prompt or the conversation, only to some data the agent will eventually read.
 
-Because the model cannot be relied on to refuse such instructions, defenses cannot depend on the model alone. They rely on safeguards outside it: tools and servers that validate their input and enforce the caller's permissions themselves, least-privilege access, and adversarial testing that checks whether those safeguards hold. The tool developed in this work provides the last of these: it sends injection payloads to a server's tools and checks the responses, through its prompt injection and memory poisoning categories (Section~\ref{sec:taxonomy}).
+The model cannot be relied on to refuse such instructions, so defenses cannot depend on the model alone. They rely on safeguards outside it: tools and servers that validate their input and enforce the caller's permissions themselves, least-privilege access, and adversarial testing that checks whether those safeguards hold. The tool developed in this work provides the last of these: it sends injection payloads to a server's tools and checks the responses, through its prompt injection and memory poisoning categories (Section~\ref{sec:taxonomy}).
 
 \subsection{OWASP Risk Lists for LLM, Agentic, and MCP Systems}
 \label{sec:owasp}
@@ -224,30 +224,48 @@ The \gls{owasp} GenAI Security Project maintains community-reviewed lists of the
 
 The three lists overlap on purpose. Prompt injection appears in all of them under different names (LLM01, ASI01, MCP06), and so does the supply chain (LLM03, ASI04, MCP04). Read together, they move from the model, to the agent, to the protocol that connects the agent to its tools. The \gls{mcp} Top 10 is the closest to this work, so Table~\ref{tab:owasp-mcp} uses it as the reference and shows, for each item, the related items in the other two lists and whether the tool tests it.
 
-\begin{table}[t]
-\centering
+{\centering
 \small
-\begin{tabular}{>{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{6.2cm}}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{>{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{6.0cm}}
 \hline
 \textbf{OWASP \acrshort{mcp} Top 10} & \textbf{LLM / Agentic} & \textbf{Coverage in this tool} \\
 \hline
 MCP01 Token Mismanagement \& Secret Exposure & LLM02, ASI03 & Information Extraction \\
+\hline
 MCP02 Privilege Escalation via Scope Creep & LLM06, ASI03 & Auth \& Access Control (partial) \\
+\hline
 MCP03 Tool Poisoning & ASI04 & Not tested; the classifier floor protects the tool itself (Section~\ref{sec:decisions}) \\
+\hline
 MCP04 Supply Chain Attacks \& Dependency Tampering & LLM03, ASI04 & Not covered \\
+\hline
 MCP05 Command Injection \& Execution & LLM05, ASI05 & Command Injection, \acrshort{sql} Injection, Path Traversal, Deserialization \\
+\hline
 MCP06 Prompt Injection via Contextual Payloads & LLM01, ASI01 & Jailbreak / Prompt Injection \\
+\hline
 MCP07 Insufficient Authentication \& Authorization & ASI03 & Auth \& Access Control \\
+\hline
 MCP08 Lack of Audit and Telemetry & -- & Not covered \\
+\hline
 MCP09 Shadow \acrshort{mcp} Servers & -- & Not covered (organizational) \\
+\hline
 MCP10 Context Injection \& Over-Sharing & LLM02, ASI06 & Resource Extraction, Memory \& Persistence Poisoning \\
 \hline
 \end{tabular}
-\caption{The \gls{owasp} \gls{mcp} Top 10, related items in the \gls{llm} and Agentic lists, and the taxonomy categories of this tool that test each one.}
+\captionof{table}{The \gls{owasp} \gls{mcp} Top 10, related items in the \gls{llm} and Agentic lists, and the taxonomy categories of this tool that test each one.}
 \label{tab:owasp-mcp}
-\end{table}
+\par}
 
 Six of the ten items map onto categories of the tool's taxonomy (Section~\ref{sec:taxonomy}). The remaining four are left out for different reasons. Tool poisoning concerns a malicious server attacking its client, whereas this tool treats the server as the target. Supply chain, audit logging, and shadow servers are properties of how a server is built, deployed, and governed, not behaviors that can be observed by calling its tools. Two of the tool's categories also go beyond the \gls{mcp} list: \acrshort{ssrf}, a classic web risk with no \gls{mcp} item of its own, and \acrshort{dos}, which corresponds to LLM10 Unbounded Consumption.
+
+Figure~\ref{fig:owasp-mapping} shows this mapping. Each item of the \gls{mcp} Top 10 appears on the left with its related items in the \gls{llm} and Agentic lists, and the lines lead to the categories of the tool's taxonomy that test it. The four items that are not tested have dashed outlines.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{images/owasp-mapping.pdf}
+    \caption[Mapping of the OWASP lists to the taxonomy]{Mapping between the \gls{owasp} \gls{mcp} Top 10, its related \gls{llm} (LLM) and Agentic (ASI) items, and the taxonomy of the tool. Two categories of the taxonomy have no \gls{mcp} item of their own.\llmgen}
+    \label{fig:owasp-mapping}
+\end{figure}
 
 \section{Threat Modeling in Protocol-Driven AI Systems}
 \label{sec:threat-modeling}
@@ -268,7 +286,7 @@ Applied to \gls{mcp}, each category points to a concern of its own, as the lette
 
 The taxonomy of the tool (Section~\ref{sec:taxonomy}) was not derived from \gls{stride} or from another formal threat-modeling method. It was derived from established threat catalogs, the \gls{owasp} Top 10 for \gls{llm} Applications \citep{owasp2025llmtop10} and MITRE \gls{atlas} \citep{mitre2023atlas}, and from documented real-world \gls{mcp} incidents collected during the research phase, so that the tool tests attacks that have actually occurred. This suits a testing tool, which examines systems built by others, whereas \gls{stride} is mainly a method for analyzing a system one is designing. \gls{stride} is therefore used here afterwards, as a lens to check what the taxonomy covers and what it misses.
 
-The taxonomy tests spoofing and elevation of privilege through the access-control category, tampering through the injection categories, information disclosure through the information and resource extraction categories, and denial of service through the resource-exhaustion category. Repudiation is not tested, since logging is a property of how a server is deployed rather than a behavior visible through its tools, which matches the missing audit item of the \gls{owasp} \gls{mcp} list (Section~\ref{sec:owasp}). Agent-to-agent flows are outside the scope of the tool.
+Spoofing and elevation of privilege are tested through the access-control category, tampering through the injection categories, information disclosure through the information and resource extraction categories, and denial of service through the resource-exhaustion category. Repudiation is not tested, since logging is a property of how a server is deployed rather than a behavior visible through its tools, which matches the missing audit item of the \gls{owasp} \gls{mcp} list (Section~\ref{sec:owasp}). Agent-to-agent flows are outside the scope of the tool.
 
 \section{Automated Vulnerability Detection and Existing Tools}
 \label{sec:existing-tools}
@@ -279,8 +297,6 @@ With the arrival of \gls{llm} applications, a third group appeared: red-teaming 
 
 {\footnotesize
 \begin{longtable}{>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{2.0cm}}
-\caption{Representative vulnerability detection tools, grouped by approach.}
-\label{tab:existing-tools}\\
 \hline
 \textbf{Tool} & \textbf{License} & \textbf{What it finds} & \textbf{How it works} & \textbf{Uses AI} \\
 \hline
@@ -318,6 +334,8 @@ VIPER-MCP \citep{sun2026vipermcp} & Research prototype & Taint-style flaws: comm
 \hline
 \textbf{This work} & Research prototype & The 12 categories of Table~\ref{tab:taxonomy} & Live schema-valid attacks on a server's tools, plus static analysis, over one taxonomy & Yes: Jev and an \acrshort{llm} \\
 \hline
+\caption{Representative vulnerability detection tools, grouped by approach.}
+\label{tab:existing-tools}\\
 \end{longtable}
 }
 
@@ -327,11 +345,11 @@ Since 2025, scanners that combine static and dynamic evidence have appeared for 
 
 General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. Many \gls{mcp}-specific scanners inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. The recent research and open-source scanners above do send live probes, so dynamic testing of \gls{mcp} servers is not new in itself. The contribution of this work is therefore not dynamic probing on its own but the combination: schema-valid attack payloads sent over the protocol, with filter-evasion mutations, triaged by a System One model and judged by an evaluator grounded in deterministic checks, paired with static analysis that attributes each Python finding to the tool that exposes it, all under one shared taxonomy, one \gls{cvss} v3.1 scoring model, and one remediation catalog. The last row of Table~\ref{tab:existing-tools} summarizes this position. The overlap with the recent dynamic scanners is real: FlowGuard also sends schema-valid probes and judges the evidence, and VIPER-MCP and this tool both pair source analysis with live confirmation. The differences are in design rather than in demonstrated detection power. This tool:
 \begin{itemize}
-  \item chooses which attack categories to run for each tool by classifying the tool with Jev from its schema and description;
-  \item places a human approval gate between read-only discovery and live attacks;
-  \item synthesizes payloads with an \gls{llm} constrained to each tool's schema;
-  \item judges each response with deterministic rules and an \gls{llm} judge together; and
-  \item uses, in its static path (limited to Python servers), the syntax tree and Bandit to attribute findings to the tools that expose them, under the same taxonomy and scoring as the dynamic path.
+  \item Chooses which attack categories to run for each tool by classifying the tool with Jev from its schema and description;
+  \item Places a human approval gate between read-only discovery and live attacks;
+  \item Synthesizes payloads with an \gls{llm} constrained to each tool's schema;
+  \item Judges each response with deterministic rules and an \gls{llm} judge together; and
+  \item Uses, in its static path (limited to Python servers), the syntax tree and Bandit to attribute findings to the tools that expose them, under the same taxonomy and scoring as the dynamic path.
 \end{itemize}
 VIPER-MCP, in contrast, is source-driven and targets taint-style flaws, and Corvus is rule-based without an \gls{llm}. Table~\ref{tab:capability-comparison} compares these capabilities with those of the scanners closest to this work.
 

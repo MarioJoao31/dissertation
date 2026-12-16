@@ -26,11 +26,11 @@ The language models reason about the running interface, whose attack surface is 
 To answer it, this work develops a security tool for \gls{mcp} servers and \gls{llm}-based applications that integrates automated vulnerability detection, a reusable vulnerability taxonomy, structured remediation guidance, and repeatable, scriptable scans with a durable history of results. A central component is an \gls{llm}-assisted analysis pipeline capable of:
 
 \begin{itemize}
-    \item analyzing \gls{mcp} implementations for structural and semantic security flaws;
-    \item performing \gls{static_analysis} on the source code of \gls{mcp} servers written in Python;
-    \item conducting dynamic adversarial testing using crafted prompts and malicious inputs;
-    \item testing tool permission boundaries and access control by invoking privileged tools under the session the operator supplies, which is expected to be a low-privilege or unauthenticated one;
-    \item producing remediation recommendations aligned with established cybersecurity principles and emerging \gls{ai} threat patterns, together with a \gls{cvss} v3.1 severity score and \gls{cia} impact for every finding.
+    \item Analyzing \gls{mcp} implementations for structural and semantic security flaws;
+    \item Performing \gls{static_analysis} on the source code of \gls{mcp} servers written in Python;
+    \item Conducting dynamic adversarial testing using crafted prompts and malicious inputs;
+    \item Testing tool permission boundaries and access control by invoking privileged tools under the session the operator supplies, which is expected to be a low-privilege or unauthenticated one;
+    \item Producing remediation recommendations aligned with established cybersecurity principles and emerging \gls{ai} threat patterns, together with a \gls{cvss} v3.1 severity score and \gls{cia} impact for every finding.
 \end{itemize}
 
 The access-control tests do not orchestrate several roles or compare an administrator session with a low-privilege one. The tool connects with a single credential or \gls{oauth} session supplied by the operator, calls the tools that perform privileged actions with adversarial arguments, and reports a finding when the server carries out the action instead of refusing it. The operator is therefore expected to start the scan with a low-privilege or unauthenticated credential; this matches the Privileges Required assumptions of the severity scores, Low (PR:L) and None (PR:N) (Section~\ref{sec:scoring}).
