@@ -7,7 +7,7 @@ This chapter describes the tool: what it does, how it is structured, and how eac
 \section{Overview}
 \label{sec:overview}
 
-The tool answers a single question, ``how secure is this \gls{mcp} server'' along two paths that are useful in different situations. The first is a \emph{dynamic} analysis: it connects to a running server, reasons about the tools the server exposes, and sends real attack traffic to find out which of those tools actually leak or misbehave. The second is a \emph{static} analysis: it reads a server's source code and flags the code that would answer those same attacks, without connecting to anything or executing a single line.
+The tool answers a single question, ``how secure is this \gls{mcp} server?'' along two paths that are useful in different situations. The first is a \emph{dynamic} analysis: it connects to a running server, reasons about the tools the server exposes, and sends real attack traffic to find out which of those tools actually leak or misbehave. The second is a \emph{static} analysis: it reads a server's source code and flags the code that would answer those same attacks, without connecting to anything or executing a single line.
 
 The two paths are deliberately built on one foundation. Both label every finding with the same vulnerability taxonomy (Section~\ref{sec:taxonomy}) and draw remediation text from the same catalog. A finding of type \texttt{command\_injection} therefore means the same thing whether it came from a payload that succeeded against a live server or from a line of source code that a parser flagged. This shared vocabulary is what lets a developer fix statically what the dynamic path would otherwise prove the hard way, and it is the single most important structural property of the design.
 
@@ -63,7 +63,7 @@ Step 1 discovers the target without touching it in anger. The tool connects to t
 
 Step 2 classifies each discovered tool with Jev, the System One model introduced in Section~\ref{sec:system-one}, into the categories of the shared taxonomy (Section~\ref{sec:taxonomy}).
 
-The classifier sends Jev each tool's name, description, and input schema as the request state, together with one yes/no question per semantic category, eleven in all, grouped into requests of at most eight questions. Each question carries the category's description and instructs the model to treat the tool definition as untrusted data, to answer yes only when the category is the tool's primary attack surface, and not to infer hidden behavior. Jev returns a probability for each question. The classifier ranks the categories by probability, keeps those at or above a configurable threshold, 0.6 by default, and caps the result at a configurable number of categories per tool, currently one. A plainly database-backed tool is therefore not tagged with a spread of speculative categories that would each multiply the attacks sent, and the threshold and cap can be tuned without changing the questions.
+The classifier sends Jev each tool's name, description, and input schema as the request state, together with one yes/no question per semantic category, eleven in all, grouped into requests of at most eight questions. Each question carries the category's description and instructs the model to treat the tool definition as untrusted data, to answer yes whenever the definition supports that an attacker could reach the category through the tool, even if that is not the tool's only purpose, and not to infer hidden behavior. An explicit mitigation, such as an allowlist, a cap, or validation, does not remove the category. Jev returns a probability for each question. The classifier ranks the categories by probability, keeps those at or above a configurable threshold, 0.6 by default, and caps the result at a configurable number of categories per tool, currently one. A plainly database-backed tool is therefore not tagged with a spread of speculative categories that would each multiply the attacks sent, and the threshold and cap can be tuned without changing the questions.
 
 After the model answers, the code applies the classifier floor (Section~\ref{sec:decisions}). The generic fuzzing category is appended to every tool's result regardless of the probabilities, and if a Jev request fails, the tool receives that baseline alone rather than being dropped. The earlier \gls{llm} classifier is kept in the codebase as a reference and serves as the baseline in the classification benchmark reported in Chapter~\ref{chap:results}. Steps 1 and 2 together are read-only and safe to run against any reachable server.
 
@@ -99,7 +99,7 @@ Step 5 sends each synthesized call to the target \gls{mcp} server and records th
 \end{figure}
 \end{landscapepage}}
 
-By default a run attacks one tool at a time, which keeps it deterministic and reproducible, the right baseline for any measurement. Raising the concurrency cap attacks several tools at once in two phases: the non-timing payloads run concurrently, each tool in its own \gls{mcp} session because one shared session's concurrency safety is not guaranteed, and then the latency-based payloads run serially with nothing else in flight, so load cannot corrupt a timing verdict. The set of findings is the same either way; parallelism changes order and speed, not conclusions.
+By default a run attacks one tool at a time, which keeps it deterministic and reproducible, the right baseline for any measurement. Raising the concurrency cap attacks several tools at once in two phases: the non-timing payloads run concurrently, each tool in its own \gls{mcp} session because one shared session's concurrency safety is not guaranteed, and then the latency-based payloads run serially with nothing else in flight, so load cannot corrupt a timing verdict. The set of findings is the same either way for stateless tools; parallelism changes order and speed, not conclusions.
 
 Every attack is a single tool call in a single session, judged on that call's own response. This matters for the two categories whose definition involves more than one call. Memory and persistence poisoning is defined as a write that is read back in a different session, but the executor does not yet open a second session to read it back: the probe writes a \gls{canary_string} and counts as a hit only if that write's own response returns it. A write tool that answers with a short receipt such as ``Note saved'' therefore produces no finding even if the store is poisoned, and a tool that simply echoes its input produces one even if nothing persists; both cases call for manual confirmation. The same applies to the cross-tenant probe of resource extraction, which writes a marker and checks whether it comes back in the same session. A paired write-then-read sequence across two sessions is documented in the payload library and listed as future work. Access-control tests do not switch between sessions either: as stated in Section~\ref{sec:objectives}, they run under the one credential or \gls{oauth} session the operator supplies, and a finding means the server performed a privileged action under that session instead of refusing it, so the result is only meaningful when the operator starts the scan with a low-privilege or unauthenticated credential.
 
@@ -151,7 +151,7 @@ The taxonomy is the shared vocabulary named in the overview. It extends a small 
 \textbf{Category} & \textbf{What it looks for} \\
 \hline
 \acrshort{sql} Injection & Parameters that build or forward a database query \\
-\gls{command_injection} & Parameters that reach a shell or subprocess \\
+\gls{command_injection} & Parameters that reach a shell, a subprocess, or code evaluated at run time \\
 \gls{path_traversal} & File-path parameters on read/write/list/delete tools \\
 \acrshort{ssrf} & \acrshort{url} or host parameters that trigger outbound requests \\
 Information Extraction & Responses containing secrets, credentials, or internal metadata \\
@@ -164,7 +164,7 @@ Memory \& Persistence Poisoning & Writes to stores read back in a different sess
 Generic Schema \glsdisp{fuzzing}{Fuzzing} & Applied to every tool as the baseline floor \\
 \hline
 \end{tabular}
-\caption{The pentest category taxonomy shared by the dynamic and static paths.}
+\caption[Pentest category taxonomy]{The pentest category taxonomy shared by the dynamic and static paths.}
 \label{tab:taxonomy}
 \end{table}
 
@@ -196,7 +196,7 @@ Resource Extraction & \texttt{AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N} & 6.5 & Mediu
 Generic Schema Fuzzing & \texttt{AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L} & 6.5 & Medium & N/L/L \\
 \hline
 \end{tabular}
-\caption{\gls{cvss} v3.1 base vector, score, band, and \gls{cia} impact per taxonomy category.}
+\caption[CVSS scoring per taxonomy category]{\gls{cvss} v3.1 base vector, score, band, and \gls{cia} impact per taxonomy category.}
 \label{tab:cvss}
 \end{table}
 
@@ -223,7 +223,7 @@ Answers & ``Did this payload work?'' & ``Which code answers it?'' \\
 Evidence & The server's response & The line(s) of code \\
 \hline
 \end{tabular}
-\caption{The two analysis paths answer different questions over the same taxonomy.}
+\caption[Dynamic versus static analysis paths]{The two analysis paths answer different questions over the same taxonomy.}
 \label{tab:static-vs-dynamic}
 \end{table}
 

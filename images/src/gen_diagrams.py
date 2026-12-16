@@ -179,7 +179,7 @@ def owasp_mapping():
             ry, rh = right[t][0], right[t][1]
             yc, rc = y + 24, ry + rh / 2
             b += edge(f"M 370,{yc} C 445,{yc} 445,{rc} 520,{rc}", n, "g",
-                      "partial" if code == "MCP02" else None, 445, (yc + rc) / 2)
+                      "partial" if code in ("MCP02", "MCP07", "MCP10") else None, 445, (yc + rc) / 2)
     b += (f'<text x="20" y="676" fill="{MUTED}" font-size="9" {MONO}>Solid: tested by the tool.</text>'
           f'<text x="20" y="690" fill="{MUTED}" font-size="9" {MONO}>Dashed: not tested (build, deployment, or client-side concerns).</text>')
     return svg(880, 720, b, n)

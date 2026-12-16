@@ -57,7 +57,7 @@ Speed and cost & Slower, priced per generated token & Faster and cheaper per dec
 Suited to & Writing, synthesis, open-ended judgment & Narrow, repeated decisions consumed by code \\
 \hline
 \end{tabular}
-\caption{Generative \glspl{llm} versus System One models.}
+\caption[Generative LLMs versus System One models]{Generative \glspl{llm} versus System One models.}
 \label{tab:llm-vs-s1}
 \end{table}
 
@@ -84,7 +84,7 @@ Cost & Usage fees per token & Hardware and energy \\
 Versioning & Provider may update or retire the model & A fixed version can be pinned \\
 \hline
 \end{tabular}
-\caption{Commercial versus open-weight models from the point of view of a security tool.}
+\caption[Commercial versus open-weight models]{Commercial versus open-weight models from the point of view of a security tool.}
 \label{tab:open-vs-commercial}
 \end{table}
 
@@ -131,7 +131,7 @@ The risks described above are not hypothetical. Table~\ref{tab:incidents} lists 
 2025 & \texttt{mcp-remote} & A malicious server could run operating-system commands on the client by returning a crafted authorization \acrshort{url} (\acrshort{cve}-2025-6514) \citep{jfrog2025mcpremote}. & Command injection \\
 \hline
 \end{tabular}
-\caption{Publicly documented security incidents involving \gls{llm} applications and \gls{mcp}.}
+\caption[Documented security incidents]{Publicly documented security incidents involving \gls{llm} applications and \gls{mcp}.}
 \label{tab:incidents}
 \end{table}
 
@@ -147,7 +147,7 @@ From a systems perspective, \gls{mcp} follows a host–client–server architect
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.8\linewidth]{images/mcp-interactions.pdf}
-    \caption{MCP interactions diagram: the user talks to the host application, which mediates between the language model and the \gls{mcp} clients.}
+    \caption[MCP interactions diagram]{MCP interactions diagram: the user talks to the host application, which mediates between the language model and the \gls{mcp} clients.}
     \label{fig:2}
 \end{figure}
 
@@ -243,16 +243,16 @@ MCP05 Command Injection \& Execution & LLM05, ASI05 & Command Injection, \acrsho
 \hline
 MCP06 Prompt Injection via Contextual Payloads & LLM01, ASI01 & Jailbreak / Prompt Injection \\
 \hline
-MCP07 Insufficient Authentication \& Authorization & ASI03 & Auth \& Access Control \\
+MCP07 Insufficient Authentication \& Authorization & ASI03 & Auth \& Access Control (partial) \\
 \hline
 MCP08 Lack of Audit and Telemetry & -- & Not covered \\
 \hline
 MCP09 Shadow \acrshort{mcp} Servers & -- & Not covered (organizational) \\
 \hline
-MCP10 Context Injection \& Over-Sharing & LLM02, ASI06 & Resource Extraction, Memory \& Persistence Poisoning \\
+MCP10 Context Injection \& Over-Sharing & LLM02, ASI06 & Resource Extraction, Memory \& Persistence Poisoning (partial) \\
 \hline
 \end{tabular}
-\captionof{table}{The \gls{owasp} \gls{mcp} Top 10, related items in the \gls{llm} and Agentic lists, and the taxonomy categories of this tool that test each one.}
+\captionof{table}{The \gls{owasp} \gls{mcp} Top 10, related items in the \gls{llm} and Agentic lists, and the taxonomy categories of this tool that test each one. Partial: tested only within a single credential or a single session (Section~\ref{sec:executor}).}
 \label{tab:owasp-mcp}
 \par}
 
@@ -326,7 +326,7 @@ Promptfoo \citep{promptfoo} & Free; paid & Prompt injection and jailbreaks in \a
 MCP Inspector \citep{mcpinspector} & Free, open source & None; a debugging aid & Manual listing and calling of a server's tools & No \\
 Snyk Agent Scan, formerly mcp-scan \citep{snykagentscan} & Free; Snyk account required & Tool poisoning, prompt injection in tool descriptions, toxic flows & Analyses the metadata of configured servers & Yes \\
 Cisco MCP Scanner \citep{ciscomcpscanner} & Free, open source & Malicious tools, prompts, and resources; source scanning & YARA pattern rules, an \acrshort{llm} judge, and Cisco AI Defense & Yes \\
-MCPSafetyScanner \citep{radosevich2025mcpsafety} & Free, open source & Tool-use exploits: code execution, remote access, and credential theft through a server's tools & Agents generate adversarial samples from a server's tools, look up related vulnerabilities, and write an audit report & Yes \\
+MCP\-Safety\-Scanner \citep{radosevich2025mcpsafety} & Free, open source & Tool-use exploits: code execution, remote access, and credential theft through a server's tools & Agents generate adversarial samples from a server's tools, look up related vulnerabilities, and write an audit report & Yes \\
 Ramparts \citep{ramparts} & Free, open source & Prompt injection, tool poisoning, secret leakage, path traversal, and command injection in tool metadata & YARA rules and an \acrshort{llm} analysis of the tools a server lists; does not call them & Yes \\
 Corvus \citep{corvus, padilla2026exposed} & Free, open source & 34 modules over ten \acrshort{mcp}-specific classes, such as command injection, \acrshort{ssrf}, and authentication bypass & Static checks of metadata plus schema-aware probes sent to a live server; no \acrshort{llm} in the scan & No \\
 FlowGuard \citep{an2026flowguard} & Research prototype & Command injection and file-system access, plus semantic risks in metadata and responses & Risk triage, schema-valid probes sent to the running server, and evidence adjudication & Yes \\
@@ -334,7 +334,7 @@ VIPER-MCP \citep{sun2026vipermcp} & Research prototype & Taint-style flaws: comm
 \hline
 \textbf{This work} & Research prototype & The 12 categories of Table~\ref{tab:taxonomy} & Live schema-valid attacks on a server's tools, plus static analysis, over one taxonomy & Yes: Jev and an \acrshort{llm} \\
 \hline
-\caption{Representative vulnerability detection tools, grouped by approach.}
+\caption[Vulnerability detection tools by approach]{Representative vulnerability detection tools, grouped by approach.}
 \label{tab:existing-tools}\\
 \end{longtable}
 }
@@ -343,7 +343,7 @@ Academic work on \gls{mcp} security has grown quickly. Surveys map the threats a
 
 Since 2025, scanners that combine static and dynamic evidence have appeared for \gls{mcp} as well. Corvus implements 34 modules, mixing static checks of metadata with live probes of tools, resources, and the protocol itself, without an \gls{llm} \citep{corvus, padilla2026exposed}. FlowGuard triages risks, generates schema-valid probes narrowed by reconnaissance, runs them against the running server, and adjudicates the observed evidence \citep{an2026flowguard}. VIPER-MCP runs a static taint analysis of a server's source, resolves each alert to the tool handler involved, and has an \gls{llm} evolve prompts until the flaw is confirmed dynamically \citep{sun2026vipermcp}. Ramparts, by contrast, stays on the metadata side, combining YARA rules with an \gls{llm} analysis of the tools a server lists \citep{ramparts}. Damn Vulnerable MCP Server \citep{dvmcp} is a different kind of artifact, a set of deliberately vulnerable servers, and is a candidate target for evaluating any of these tools.
 
-General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. Many \gls{mcp}-specific scanners inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. The recent research and open-source scanners above do send live probes, so dynamic testing of \gls{mcp} servers is not new in itself. The contribution of this work is therefore not dynamic probing on its own but the combination: schema-valid attack payloads sent over the protocol, with filter-evasion mutations, triaged by a System One model and judged by an evaluator grounded in deterministic checks, paired with static analysis that attributes each Python finding to the tool that exposes it, all under one shared taxonomy, one \gls{cvss} v3.1 scoring model, and one remediation catalog. The last row of Table~\ref{tab:existing-tools} summarizes this position. The overlap with the recent dynamic scanners is real: FlowGuard also sends schema-valid probes and judges the evidence, and VIPER-MCP and this tool both pair source analysis with live confirmation. The differences are in design rather than in demonstrated detection power. This tool:
+General-purpose \gls{sast} and \gls{dast} tools do not understand \gls{mcp}: a \gls{sast} tool such as Bandit flags a dangerous call but does not know which registered tool exposes it, and a \gls{dast} tool such as ZAP crawls web pages and forms, not \gls{mcp} sessions, tool lists, and \gls{json} schemas. \gls{llm} red-teaming tools test how a model responds to adversarial prompts, but not whether the tools behind it can be exploited. Many \gls{mcp}-specific scanners inspect tool metadata, such as names and descriptions, for signs of a malicious server, which protects the client rather than testing the server; Cisco's scanner can also scan a server's source code, but does not attack its running tools. The recent research and open-source scanners above do send live probes, so dynamic testing of \gls{mcp} servers is not new in itself. The contribution of this work is therefore not dynamic probing on its own but the combination: schema-valid attack payloads sent over the protocol, with filter-evasion mutations, triaged by a System One model and judged by an evaluator grounded in deterministic checks, paired with static analysis that attributes each Python finding to the tool that exposes it, all under one shared taxonomy, one \gls{cvss} v3.1 scoring model, and one remediation catalog. The last row of Table~\ref{tab:existing-tools} summarizes this position. The differences from the recent dynamic scanners are in design rather than in demonstrated detection power. This tool:
 \begin{itemize}
   \item Chooses which attack categories to run for each tool by classifying the tool with Jev from its schema and description;
   \item Places a human approval gate between read-only discovery and live attacks;
@@ -361,15 +361,22 @@ VIPER-MCP, in contrast, is source-driven and targets taint-style flaws, and Corv
 \textbf{Capability} & \textbf{Ramparts} & \textbf{Corvus} & \textbf{FlowGuard} & \textbf{VIPER-MCP} & \textbf{MCPSafety\-Scanner} & \textbf{This work} \\
 \hline
 Sends live attack payloads to the server's tools & No; does not call them & Yes & Yes & Yes & Yes & Yes \\
+\hline
 Analyzes the server's source code & No; metadata only & No; metadata only & n/r & Yes; taint analysis & n/r & Yes; Python only \\
-Combines static and live evidence & No & Metadata and live probes & Live probes and evidence & Source and live confirmation & n/r & Source and live attacks \\
+\hline
+Combines static and live evidence & No & Metadata and live probes & Risk triage and live probes & Source and live confirmation & n/r & Source and live attacks \\
+\hline
 Uses an \acrshort{llm} & Yes & No & Yes & Yes & Yes & Yes, plus Jev \\
+\hline
 Chooses attack categories per tool & Not applicable & Schema-aware probes & Risk triage & Taint alerts & Samples generated from the server's tools & Jev classifies schema and description \\
+\hline
 Judges the response & Not applicable & Rules & Evidence adjudication & Confirmation by \acrshort{llm}-evolved prompts & n/r & Deterministic rules and an \acrshort{llm} judge \\
-Human approval before live attacks & n/r & n/r & n/r & n/r & n/r & Yes \\
-One taxonomy, \acrshort{cvss} scoring, and remediation catalog for both analyses & n/r & n/r & n/r & n/r & n/r & Yes \\
+\hline
+Human approval before live attacks & Not applicable & n/r & n/r & n/r & n/r & Yes \\
+\hline
+One taxonomy, \acrshort{cvss} scoring, and remediation catalog for both analyses & Not applicable & n/r & n/r & n/r & n/r & Yes \\
 \hline
 \end{tabular}
-\caption{Capabilities of the scanners closest to this work. n/r: not reported in the cited sources.}
+\caption[Capabilities of the closest scanners]{Capabilities of the scanners closest to this work. n/r: not reported in the cited sources.}
 \label{tab:capability-comparison}
 \end{table}
